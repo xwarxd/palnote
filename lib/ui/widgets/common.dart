@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_utils.dart';
 
 /// PalNote's mark: a rounded note card with a check badge.
@@ -68,13 +69,13 @@ class EmptyState extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
-    required this.message,
+    this.message,
     this.action,
   });
 
   final IconData icon;
   final String title;
-  final String message;
+  final String? message;
   final Widget? action;
 
   @override
@@ -88,28 +89,30 @@ class EmptyState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 84,
-              height: 84,
+              width: 72,
+              height: 72,
               decoration: BoxDecoration(
-                color: scheme.primary.withValues(alpha: 0.10),
-                shape: BoxShape.circle,
+                color: scheme.surfaceContainer,
+                borderRadius: BorderRadius.circular(24),
               ),
-              child: Icon(icon, size: 40, color: scheme.primary),
+              child: Icon(icon, size: 32, color: scheme.onSurfaceVariant),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             Text(
               title,
               style: theme.textTheme.titleMedium,
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 6),
-            Text(
-              message,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
+            if (message != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                message!,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+                textAlign: TextAlign.center,
               ),
-              textAlign: TextAlign.center,
-            ),
+            ],
             if (action != null) ...[const SizedBox(height: 18), action!],
           ],
         ),
@@ -119,27 +122,35 @@ class EmptyState extends StatelessWidget {
 }
 
 class SectionHeader extends StatelessWidget {
-  const SectionHeader(this.title, {super.key, this.trailing, this.padding});
+  const SectionHeader(this.title, {super.key, this.trailing, this.padding, this.count});
 
   final String title;
   final Widget? trailing;
   final EdgeInsetsGeometry? padding;
 
+  /// Shown muted after the title, e.g. "Schedule  6".
+  final String? count;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: padding ?? const EdgeInsets.fromLTRB(20, 20, 12, 8),
+      padding: padding ?? const EdgeInsets.fromLTRB(20, 22, 12, 10),
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              title.toUpperCase(),
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-                letterSpacing: 1.1,
-                fontWeight: FontWeight.w700,
+            child: Text.rich(
+              TextSpan(
+                text: title,
+                children: [
+                  if (count != null)
+                    TextSpan(
+                      text: '  $count',
+                      style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                ],
               ),
+              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
             ),
           ),
           ?trailing,
@@ -437,7 +448,7 @@ class MiniBarChart extends StatelessWidget {
   }
 }
 
-/// A rounded card with padding, used for grouped content.
+/// A rounded white card with a soft shadow, used for grouped content.
 class SoftCard extends StatelessWidget {
   const SoftCard({
     super.key,
@@ -445,21 +456,37 @@ class SoftCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(16),
     this.onTap,
     this.color,
+    this.radius = 22,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
   final Color? color;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      color: color,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(padding: padding, child: child),
+    final scheme = Theme.of(context).colorScheme;
+    final shape = BorderRadius.circular(radius);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: shape,
+        boxShadow: color == null ? AppTheme.cardShadow(scheme) : const [],
+      ),
+      child: Material(
+        color: color ?? scheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: shape,
+          side: scheme.brightness == Brightness.dark && color == null
+              ? BorderSide(color: scheme.outlineVariant)
+              : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(padding: padding, child: child),
+        ),
       ),
     );
   }

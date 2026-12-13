@@ -12,6 +12,9 @@ abstract final class Palette {
   static const Color skyLight = Color(0xFF7CC4FA);
   static const Color skyPale = Color(0xFFE8F4FE);
 
+  /// Text colour on light surfaces: a deep navy rather than pure black.
+  static const Color ink = Color(0xFF0F1B2D);
+
   static const List<AccentOption> accents = [
     AccentOption('Sky', sky),
     AccentOption('Ocean', Color(0xFF1E6FD9)),
