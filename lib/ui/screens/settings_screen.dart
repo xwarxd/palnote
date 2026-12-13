@@ -7,6 +7,7 @@ import '../../data/models/task_item.dart';
 import '../../services/notification_service.dart';
 import '../../services/settings_store.dart';
 import '../../state/focus_controller.dart';
+import '../../state/now_controller.dart';
 import '../../state/planner_controller.dart';
 import '../../state/settings_controller.dart';
 import '../widgets/common.dart';
@@ -101,7 +102,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                 ListTile(
                   leading: const Icon(Icons.person_outline_rounded),
                   title: const Text('Your name'),
-                  subtitle: Text(s.userName.isEmpty ? 'Used in the greeting' : s.userName),
+                  subtitle: s.userName.isEmpty ? null : Text(s.userName),
                   onTap: () => _editName(controller),
                 ),
                 SwitchListTile(
@@ -136,6 +137,54 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                   value: s.showCompleted,
                   onChanged: (v) => controller.update((x) => x.copyWith(showCompleted: v)),
                 ),
+              ],
+            ),
+          ),
+          const SectionHeader('Your day', padding: EdgeInsets.fromLTRB(4, 20, 4, 8)),
+          SoftCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.wb_twilight_rounded),
+                  title: const Text('Wake up'),
+                  trailing: Text(DateUtil.formatMinutes(s.wakeMinutes, use24h: s.use24h), style: theme.textTheme.titleSmall),
+                  onTap: () async {
+                    final m = await pickTime(context, initialMinutes: s.wakeMinutes, use24h: s.use24h);
+                    if (m != null) await _updateDay(controller, (x) => x.copyWith(wakeMinutes: m));
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.bedtime_outlined),
+                  title: const Text('Bed time'),
+                  trailing: Text(DateUtil.formatMinutes(s.bedMinutes, use24h: s.use24h), style: theme.textTheme.titleSmall),
+                  onTap: () async {
+                    final m = await pickTime(context, initialMinutes: s.bedMinutes, use24h: s.use24h);
+                    if (m != null) await _updateDay(controller, (x) => x.copyWith(bedMinutes: m));
+                  },
+                ),
+                SwitchListTile(
+                  secondary: const Icon(Icons.radio_button_checked_rounded),
+                  title: const Text('Ask what I am doing'),
+                  value: s.checkInEnabled,
+                  onChanged: (v) => _updateDay(controller, (x) => x.copyWith(checkInEnabled: v)),
+                ),
+                if (s.checkInEnabled)
+                  ListTile(
+                    leading: const SizedBox(width: 24),
+                    title: const Text('Every'),
+                    trailing: DropdownButton<int>(
+                      value: const [30, 45, 60, 90, 120].contains(s.checkInEvery) ? s.checkInEvery : 60,
+                      underline: const SizedBox.shrink(),
+                      items: [
+                        for (final m in const [30, 45, 60, 90, 120])
+                          DropdownMenuItem(value: m, child: Text(DateUtil.formatDuration(m))),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) _updateDay(controller, (x) => x.copyWith(checkInEvery: v));
+                      },
+                    ),
+                  ),
               ],
             ),
           ),
@@ -212,11 +261,9 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                 SwitchListTile(
                   secondary: const Icon(Icons.nightlight_outlined),
                   title: const Text('Evening review'),
-                  subtitle: Text(
-                    s.dailyReviewEnabled
-                        ? 'Every day at ${DateUtil.formatMinutes(s.dailyReviewMinutes, use24h: s.use24h)}'
-                        : 'A nudge to check off tasks and journal',
-                  ),
+                  subtitle: s.dailyReviewEnabled
+                      ? Text(DateUtil.formatMinutes(s.dailyReviewMinutes, use24h: s.use24h))
+                      : null,
                   value: s.dailyReviewEnabled,
                   onChanged: (v) async {
                     if (v) {
@@ -245,7 +292,6 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                 ListTile(
                   leading: const Icon(Icons.sync_rounded),
                   title: const Text('Re-schedule all reminders'),
-                  subtitle: const Text('Use this if a reminder did not ring'),
                   onTap: () async {
                     await context.read<PlannerController>().syncAllReminders();
                     if (context.mounted) showSnack(context, 'Reminders re-scheduled');
@@ -278,6 +324,12 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
         ],
       ),
     );
+  }
+
+  Future<void> _updateDay(SettingsController controller, AppSettings Function(AppSettings s) change) async {
+    final now = context.read<NowController>();
+    await controller.update(change);
+    await now.syncCheckIns();
   }
 
   Future<void> _editName(SettingsController controller) async {

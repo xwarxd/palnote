@@ -30,9 +30,7 @@ class RoutinesScreen extends StatelessWidget {
       body: routines.isEmpty
           ? EmptyState(
               icon: Icons.view_agenda_outlined,
-              title: 'Plan different kinds of days',
-              message:
-                  'A routine is a ready-made plan, like "Workday" or "Weekend". Apply it to any day, or to every Monday to Friday, in one tap.',
+              title: 'No routines',
               action: Wrap(
                 spacing: 8,
                 children: [
@@ -310,11 +308,6 @@ class _RoutineEditorScreenState extends State<RoutineEditorScreen> {
                   firstWeekday: settings.firstWeekday,
                   onChanged: (d) => setState(() => _weekdays = d),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  'Pre-selected when you apply this routine to several days.',
-                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                ),
               ],
             ),
           ),
@@ -327,14 +320,6 @@ class _RoutineEditorScreenState extends State<RoutineEditorScreen> {
               label: const Text('Add'),
             ),
           ),
-          if (_items.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                'Add the tasks that make up this kind of day.',
-                style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ),
           for (var i = 0; i < _items.length; i++)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),

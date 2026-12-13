@@ -21,8 +21,6 @@ class CategoriesScreen extends StatelessWidget {
           ? const EmptyState(
               icon: Icons.label_outline_rounded,
               title: 'No categories',
-              message:
-                  'Categories colour-code your tasks, like Work or Health.',
             )
           : ReorderableListView.builder(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),

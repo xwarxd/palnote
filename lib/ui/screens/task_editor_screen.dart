@@ -532,15 +532,6 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
                               }
                             },
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            _style == AlarmStyle.alarm
-                                ? 'Rings loudly with your alarm sound and opens a full screen, even on the lock screen.'
-                                : 'A normal notification with Mark done and Snooze buttons.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
                         ],
                       ),
                     ),

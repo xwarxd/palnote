@@ -201,7 +201,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
           SoftCard(
             child: categoryEntries.isEmpty
                 ? Text(
-                    'Complete some tasks to see where your time goes.',
+                    'Nothing done yet',
                     style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
                   )
                 : Column(

@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/utils/date_utils.dart';
 import '../../services/notification_service.dart';
+import '../../state/life_plan.dart';
+import '../../state/notes_controller.dart';
+import '../../state/now_controller.dart';
+import '../../state/planner_controller.dart';
 import '../../state/routines_controller.dart';
 import '../../state/settings_controller.dart';
 import '../widgets/common.dart';
 
-/// First-run introduction: what PalNote does, the user's name, permissions.
+/// First run: three short steps that set PalNote up around the user's day.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -15,28 +20,17 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
+  static const _steps = 3;
+
   final _pages = PageController();
   final _name = TextEditingController();
   int _page = 0;
-  bool _addSamples = true;
-
-  static const _slides = [
-    (
-      Icons.calendar_today_rounded,
-      'Plan every day your way',
-      'Lay out your day on a timeline, with different plans for workdays, weekends or anything else.',
-    ),
-    (
-      Icons.alarm_rounded,
-      'Never miss a thing',
-      'Gentle reminders or full-screen alarms, with snooze and mark-done right from the notification.',
-    ),
-    (
-      Icons.auto_stories_rounded,
-      'Notes and a journal',
-      'Jot down ideas and checklists, and keep a daily diary with your mood.',
-    ),
-  ];
+  int _wake = 9 * 60;
+  int _bed = 0;
+  bool _checkIns = true;
+  bool _lifePlan = true;
+  bool _routines = false;
+  bool _busy = false;
 
   @override
   void dispose() {
@@ -45,157 +39,141 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
+  void _next() {
+    FocusScope.of(context).unfocus();
+    _pages.nextPage(duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+  }
+
   Future<void> _finish() async {
+    if (_busy) return;
+    setState(() => _busy = true);
     final settings = context.read<SettingsController>();
     final reminders = context.read<ReminderService>();
     final routines = context.read<RoutinesController>();
+    final planner = context.read<PlannerController>();
+    final notes = context.read<NotesController>();
+    final now = context.read<NowController>();
     await reminders.requestPermissions();
-    if (_addSamples && routines.routines.isEmpty) await routines.addSamples();
+    if (_lifePlan) await LifePlan.install(planner, notes);
+    if (_routines && routines.routines.isEmpty) await routines.addSamples();
     await settings.update(
-      (s) => s.copyWith(onboardingDone: true, userName: _name.text.trim()),
+      (s) => s.copyWith(
+        onboardingDone: true,
+        userName: _name.text.trim(),
+        wakeMinutes: _wake,
+        bedMinutes: _bed,
+        checkInEnabled: _checkIns,
+      ),
     );
+    await now.syncCheckIns();
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final total = _slides.length + 1;
-    final last = _page == total - 1;
+    final last = _page == _steps - 1;
+    final use24h = context.watch<SettingsController>().value.use24h;
+
+    Widget step(String title, List<Widget> children) => SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: theme.textTheme.headlineMedium),
+          const SizedBox(height: 28),
+          ...children,
+        ],
+      ),
+    );
 
     return Scaffold(
       backgroundColor: scheme.surface,
       body: SafeArea(
         child: Column(
           children: [
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: last
-                    ? null
-                    : () => _pages.animateToPage(
-                        total - 1,
-                        duration: const Duration(milliseconds: 350),
-                        curve: Curves.easeOutCubic,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(28, 20, 28, 0),
+              child: Row(
+                children: [
+                  for (var i = 0; i < _steps; i++)
+                    Expanded(
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 250),
+                        margin: EdgeInsets.only(right: i == _steps - 1 ? 0 : 6),
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: i <= _page ? scheme.primary : scheme.outlineVariant,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
                       ),
-                child: Text(last ? '' : 'Skip'),
+                    ),
+                ],
               ),
             ),
             Expanded(
               child: PageView(
                 controller: _pages,
+                physics: const NeverScrollableScrollPhysics(),
                 onPageChanged: (p) => setState(() => _page = p),
                 children: [
-                  for (final (icon, title, body) in _slides)
-                    Center(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 32,
-                          vertical: 16,
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (icon == Icons.calendar_today_rounded) ...[
-                              const PalNoteLogo(size: 96),
-                              const SizedBox(height: 36),
-                            ] else ...[
-                              Container(
-                                width: 120,
-                                height: 120,
-                                decoration: BoxDecoration(
-                                  color: scheme.primary.withValues(alpha: 0.12),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Icon(
-                                  icon,
-                                  size: 56,
-                                  color: scheme.primary,
-                                ),
-                              ),
-                              const SizedBox(height: 36),
-                            ],
-                            Text(
-                              title,
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.headlineMedium,
-                            ),
-                            const SizedBox(height: 14),
-                            Text(
-                              body,
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                  step('Hi. What should PalNote call you?', [
+                    TextField(
+                      controller: _name,
+                      autofocus: false,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.next,
+                      style: theme.textTheme.titleLarge,
+                      decoration: const InputDecoration(hintText: 'Your name'),
+                      onSubmitted: (_) => _next(),
                     ),
-                  SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 32,
-                      vertical: 24,
-                    ),
-                    child: Column(
+                  ]),
+                  step('When does your day run?', [
+                    Row(
                       children: [
-                        const PalNoteLogo(size: 72),
-                        const SizedBox(height: 24),
-                        Text(
-                          'Welcome to PalNote',
-                          style: theme.textTheme.headlineMedium,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'No account needed. Everything stays on your phone.',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            color: scheme.onSurfaceVariant,
+                        Expanded(
+                          child: _TimeBox(
+                            icon: Icons.wb_twilight_rounded,
+                            label: 'Up at',
+                            minutes: _wake,
+                            use24h: use24h,
+                            onPick: (m) => setState(() => _wake = m),
                           ),
                         ),
-                        const SizedBox(height: 28),
-                        TextField(
-                          controller: _name,
-                          textCapitalization: TextCapitalization.words,
-                          decoration: const InputDecoration(
-                            labelText: 'What should we call you? (optional)',
-                            prefixIcon: Icon(Icons.person_outline_rounded),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _TimeBox(
+                            icon: Icons.bedtime_outlined,
+                            label: 'In bed by',
+                            minutes: _bed,
+                            use24h: use24h,
+                            onPick: (m) => setState(() => _bed = m),
                           ),
-                        ),
-                        const SizedBox(height: 12),
-                        CheckboxListTile(
-                          value: _addSamples,
-                          onChanged: (v) =>
-                              setState(() => _addSamples = v ?? false),
-                          title: const Text('Add example routines'),
-                          subtitle: const Text(
-                            'A "Workday" and a "Weekend" plan to start from',
-                          ),
-                          controlAffinity: ListTileControlAffinity.leading,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.notifications_active_outlined,
-                              color: scheme.primary,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Next, allow notifications and alarms so PalNote can remind you.',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                          ],
                         ),
                       ],
                     ),
-                  ),
+                    const SizedBox(height: 16),
+                    _Option(
+                      value: _checkIns,
+                      title: 'Ask me what I am doing',
+                      subtitle: 'Every hour in between',
+                      onChanged: (v) => setState(() => _checkIns = v),
+                    ),
+                  ]),
+                  step('Start with', [
+                    _Option(
+                      value: _lifePlan,
+                      title: 'A sample life plan',
+                      subtitle: 'Wellbeing, Money, Learning, Fun',
+                      onChanged: (v) => setState(() => _lifePlan = v),
+                    ),
+                    const SizedBox(height: 10),
+                    _Option(
+                      value: _routines,
+                      title: 'Workday and weekend routines',
+                      onChanged: (v) => setState(() => _routines = v),
+                    ),
+                  ]),
                 ],
               ),
             ),
@@ -203,37 +181,119 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
               child: Row(
                 children: [
-                  Row(
-                    children: [
-                      for (var i = 0; i < total; i++)
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 250),
-                          margin: const EdgeInsets.only(right: 6),
-                          width: i == _page ? 22 : 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: i == _page
-                                ? scheme.primary
-                                : scheme.outlineVariant,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const Spacer(),
-                  FilledButton(
-                    onPressed: last
-                        ? _finish
-                        : () => _pages.nextPage(
-                            duration: const Duration(milliseconds: 350),
-                            curve: Curves.easeOutCubic,
-                          ),
-                    child: Text(last ? 'Get started' : 'Next'),
+                  if (_page > 0)
+                    TextButton(
+                      onPressed: () => _pages.previousPage(
+                        duration: const Duration(milliseconds: 320),
+                        curve: Curves.easeOutCubic,
+                      ),
+                      child: const Text('Back'),
+                    ),
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: FilledButton(
+                        onPressed: _busy ? null : (last ? _finish : _next),
+                        child: Text(last ? 'Get started' : 'Next'),
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TimeBox extends StatelessWidget {
+  const _TimeBox({
+    required this.icon,
+    required this.label,
+    required this.minutes,
+    required this.use24h,
+    required this.onPick,
+  });
+
+  final IconData icon;
+  final String label;
+  final int minutes;
+  final bool use24h;
+  final ValueChanged<int> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Material(
+      color: scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () async {
+          final m = await pickTime(context, initialMinutes: minutes, use24h: use24h);
+          if (m != null) onPick(m);
+        },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: scheme.primary),
+              const SizedBox(height: 18),
+              Text(label, style: theme.textTheme.labelLarge?.copyWith(color: scheme.onSurfaceVariant)),
+              const SizedBox(height: 2),
+              Text(
+                DateUtil.formatMinutes(minutes, use24h: use24h),
+                style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Option extends StatelessWidget {
+  const _Option({required this.value, required this.title, required this.onChanged, this.subtitle});
+
+  final bool value;
+  final String title;
+  final String? subtitle;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Material(
+      color: value ? scheme.primaryContainer : scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => onChanged(!value),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: theme.textTheme.titleSmall),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(subtitle!, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                    ],
+                  ],
+                ),
+              ),
+              Checkbox(value: value, onChanged: (v) => onChanged(v ?? false)),
+            ],
+          ),
         ),
       ),
     );

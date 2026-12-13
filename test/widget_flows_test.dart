@@ -4,15 +4,20 @@ import 'package:palnote/app.dart';
 import 'package:palnote/data/repositories/repositories.dart';
 import 'package:palnote/services/notification_service.dart';
 import 'package:palnote/services/settings_store.dart';
+import 'package:palnote/data/models/journal_entry.dart';
 import 'package:palnote/state/journal_controller.dart';
+import 'package:palnote/state/life_plan.dart';
 import 'package:palnote/state/notes_controller.dart';
+import 'package:palnote/state/now_controller.dart';
 import 'package:palnote/state/planner_controller.dart';
 import 'package:palnote/state/routines_controller.dart';
 import 'package:palnote/data/models/recurrence.dart';
 import 'package:palnote/data/models/task_item.dart';
 import 'package:palnote/ui/screens/alarm_screen.dart';
 import 'package:palnote/ui/screens/today_screen.dart';
+import 'package:palnote/ui/screens/you_screen.dart';
 import 'package:palnote/ui/widgets/common.dart';
+import 'package:palnote/ui/widgets/now_card.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -27,6 +32,10 @@ Future<Repositories> _pumpApp(
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
+  // Reduced motion keeps the live "now" pulse still, so frames can settle.
+  tester.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(disableAnimations: true);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   SharedPreferences.setMockInitialValues({
     'settings.onboardingDone': onboarded,
     'settings.themeMode': theme,
@@ -64,6 +73,21 @@ Future<void> _systemBack(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// Scrolls the You tab until [finder] is built and on screen.
+Future<void> _scrollYouTo(WidgetTester tester, Finder finder) async {
+  await tester.scrollUntilVisible(
+    finder,
+    200,
+    scrollable: find
+        .descendant(
+          of: find.byType(YouScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await tester.pumpAndSettle();
+}
+
 Future<void> _tapAndSettle(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
@@ -76,25 +100,37 @@ void main() {
     tester,
   ) async {
     await _pumpApp(tester, onboarded: false);
-    expect(find.text('Plan every day your way'), findsOneWidget);
-    for (var i = 0; i < 3; i++) {
-      await _tapAndSettle(tester, find.text('Next'));
-    }
-    expect(find.text('Welcome to PalNote'), findsOneWidget);
+    expect(find.text('Hi. What should PalNote call you?'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Sam');
+    await _tapAndSettle(tester, find.text('Next'));
+    expect(find.text('When does your day run?'), findsOneWidget);
+    expect(find.text('9:00 AM'), findsOneWidget);
+    await _tapAndSettle(tester, find.text('Next'));
+    await _tapAndSettle(tester, find.text('Workday and weekend routines'));
     await _tapAndSettle(tester, find.text('Get started'));
     expect(find.byType(TodayScreen), findsOneWidget);
     expect(find.textContaining('Sam'), findsOneWidget);
     final context = tester.element(find.byType(TodayScreen));
     expect(context.read<RoutinesController>().routines, hasLength(2));
+    // The life plan is on by default.
+    final planner = context.read<PlannerController>();
+    expect(LifePlan.installedIn(planner), isTrue);
+    expect(
+      planner.instancesFor(DateTime.now()).map((i) => i.task.title),
+      contains('Breakfast'),
+    );
+    expect(
+      context.read<NotesController>().byId(LifePlan.guideNoteId)?.pinned,
+      isTrue,
+    );
   });
 
   testWidgets('quick add, details sheet and marking done', (tester) async {
     await _pumpApp(tester);
     expect(find.textContaining('Nothing planned'), findsOneWidget);
 
-    await _tapAndSettle(tester, find.text('Add task').last);
     // The FAB opens quick add.
+    await _tapAndSettle(tester, find.byTooltip('Add task'));
     await tester.enterText(
       find.byType(TextField).last,
       'Stretch at 11:59pm for 15m !high',
@@ -103,7 +139,7 @@ void main() {
     expect(find.text('11:59 PM'), findsOneWidget);
     await _tapAndSettle(tester, find.widgetWithText(FilledButton, 'Add'));
 
-    expect(find.text('Stretch'), findsOneWidget);
+    expect(find.text('Stretch'), findsWidgets);
     final planner = tester
         .element(find.byType(TodayScreen))
         .read<PlannerController>();
@@ -113,11 +149,19 @@ void main() {
     expect(task.priority, 2);
     expect(task.hasReminder, isTrue);
 
-    await _tapAndSettle(tester, find.text('Stretch'));
-    expect(find.text('Mark as done'), findsOneWidget);
-    await _tapAndSettle(tester, find.text('Mark as done'));
-    expect(find.text('Mark as not done'), findsOneWidget);
+    // Start it from the details sheet: it becomes what you are doing now.
+    await _tapAndSettle(tester, find.text('Stretch').last);
+    await _tapAndSettle(tester, find.text('Start now'));
+    final now = tester.element(find.byType(TodayScreen)).read<NowController>();
+    expect(now.current?.taskId, task.id);
+    expect(find.byType(NowCard), findsOneWidget);
+
+    // Marking it done ends the activity.
+    await _tapAndSettle(tester, find.text('Stretch').last);
+    await _tapAndSettle(tester, find.text('Done').last);
+    expect(find.text('Not done'), findsOneWidget);
     expect(planner.progressFor(DateTime.now()).complete, isTrue);
+    expect(now.current, isNull);
   });
 
   testWidgets('full task editor creates a repeating task', (tester) async {
@@ -170,7 +214,7 @@ void main() {
     await _pumpApp(tester);
     await _tapAndSettle(tester, find.text('Notes'));
     expect(find.text('No notes yet'), findsOneWidget);
-    await _tapAndSettle(tester, find.text('New note'));
+    await _tapAndSettle(tester, find.byTooltip('New note'));
     await tester.enterText(find.widgetWithText(TextField, 'Title'), 'Ideas');
     await tester.enterText(
       find.widgetWithText(TextField, 'Start writing...'),
@@ -183,11 +227,11 @@ void main() {
     expect(notes.all.single.content, 'Build a treehouse');
   });
 
-  testWidgets('journal: pick a mood and write an entry', (tester) async {
+  testWidgets('diary: pick a mood and write an entry', (tester) async {
     await _pumpApp(tester);
-    await _tapAndSettle(tester, find.text('Journal'));
-    await _tapAndSettle(tester, find.text('How was your day?'));
-    await _tapAndSettle(tester, find.text('Great'));
+    await _tapAndSettle(tester, find.text('Notes'));
+    await _tapAndSettle(tester, find.text('Diary'));
+    await _tapAndSettle(tester, find.text(JournalEntry.moodEmoji[4]));
     await tester.enterText(
       find.widgetWithText(
         TextField,
@@ -198,7 +242,7 @@ void main() {
     await _systemBack(tester);
     await _settle(tester);
     final journal = tester
-        .element(find.text('Journal').first)
+        .element(find.text('Diary').first)
         .read<JournalController>();
     expect(journal.entries.single.mood, 5);
     expect(journal.entries.single.content, 'Shipped PalNote');
@@ -206,9 +250,10 @@ void main() {
 
   testWidgets('onboarding fits a small phone', (tester) async {
     await _pumpApp(tester, onboarded: false, size: const Size(320, 568));
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < 2; i++) {
       await _tapAndSettle(tester, find.text('Next'));
     }
+    expect(find.text('A sample life plan'), findsOneWidget);
     expect(find.text('Get started'), findsOneWidget);
   });
 
@@ -244,7 +289,7 @@ void main() {
     await _settle(tester);
 
     // Details sheet with every action.
-    await _tapAndSettle(tester, find.text('Take medicine'));
+    await _tapAndSettle(tester, find.text('Take medicine').last);
     await tester.scrollUntilVisible(
       find.text('Add to Google Calendar'),
       200,
@@ -271,7 +316,7 @@ void main() {
     // Close the sheet, reopen it and go to the editor.
     await tester.tapAt(const Offset(10, 10));
     await _settle(tester);
-    await _tapAndSettle(tester, find.text('Take medicine'));
+    await _tapAndSettle(tester, find.text('Take medicine').last);
     await tester.tap(find.byTooltip('Edit'));
     await _settle(tester);
     expect(find.text('Edit task'), findsOneWidget);
@@ -291,10 +336,14 @@ void main() {
     expect(find.byType(AlarmScreen), findsNothing);
 
     // Routine editor and its item sheet.
-    await _tapAndSettle(tester, find.text('More').last);
+    await _tapAndSettle(tester, find.text('You').last);
+    await _scrollYouTo(tester, find.text('Routines'));
     await _tapAndSettle(tester, find.text('Routines'));
     await _tapAndSettle(tester, find.text('Create routine'));
     await tester.enterText(find.byType(TextField).first, 'Exam week');
+    // Close the keyboard so the focused field stops pulling the list back.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('Add'),
       200,
@@ -317,6 +366,7 @@ void main() {
     await _settle(tester);
 
     // Category sheet.
+    await _scrollYouTo(tester, find.text('Categories'));
     await _tapAndSettle(tester, find.text('Categories'));
     await _tapAndSettle(tester, find.text('New category'));
     await tester.enterText(find.byType(TextField), 'Side project');
@@ -328,6 +378,7 @@ void main() {
     await _settle(tester);
 
     // Settings switches.
+    await _scrollYouTo(tester, find.text('Settings'));
     await _tapAndSettle(tester, find.text('Settings'));
     await _tapAndSettle(tester, find.text('Light'));
     await _tapAndSettle(tester, find.text('24-hour time'));
@@ -345,7 +396,7 @@ void main() {
     expect(find.text('Eggs'), findsOneWidget);
 
     // Calendar: pick another day.
-    await _tapAndSettle(tester, find.text('Calendar').last);
+    await _tapAndSettle(tester, find.text('Plan').last);
     await _tapAndSettle(tester, find.byTooltip('Next month'));
     await _tapAndSettle(tester, find.text('15').first);
     // The daily task repeats onto the chosen day.
@@ -383,18 +434,30 @@ void main() {
         });
         await _settle(tester);
 
-        for (final tab in ['Calendar', 'Notes', 'Journal', 'More', 'Today']) {
+        for (final tab in ['Plan', 'Notes', 'You', 'Today']) {
           await _tapAndSettle(tester, find.text(tab).last);
         }
-        await _tapAndSettle(tester, find.text('More').last);
+        await _tapAndSettle(tester, find.text('Notes').last);
+        await _tapAndSettle(tester, find.text('Diary'));
+        await _tapAndSettle(tester, find.text('Notes').first);
+
+        // The You tab, with the life plan added.
+        await _tapAndSettle(tester, find.text('You').last);
+        await _tapAndSettle(tester, find.text('Add'));
+        expect(find.text('Learning'), findsOneWidget);
+        ScaffoldMessenger.of(
+          tester.element(find.byType(YouScreen)),
+        ).hideCurrentSnackBar();
+        await _settle(tester);
         for (final page in [
           'Routines',
-          'Focus timer',
+          'Focus',
           'Insights',
           'Categories',
           'Backup & sync',
           'Settings',
         ]) {
+          await _scrollYouTo(tester, find.text(page));
           await _tapAndSettle(tester, find.text(page).first);
           await _systemBack(tester);
           await _settle(tester);

@@ -9,7 +9,10 @@ import '../widgets/common.dart';
 import 'note_editor_screen.dart';
 
 class NotesScreen extends StatefulWidget {
-  const NotesScreen({super.key});
+  const NotesScreen({super.key, this.header});
+
+  /// Replaces the title, e.g. with the Notes / Diary switch.
+  final Widget? header;
 
   @override
   State<NotesScreen> createState() => _NotesScreenState();
@@ -34,18 +37,32 @@ class _NotesScreenState extends State<NotesScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(archived ? 'Archive' : 'Notes'),
+        title: archived ? const Text('Archive') : (widget.header ?? const Text('Notes')),
+        leading: archived
+            ? IconButton(
+                tooltip: 'Back to notes',
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () => notes.setFilter(NoteFilter.active),
+              )
+            : null,
         actions: [
+          if (!archived)
+            IconButton(
+              tooltip: 'New checklist',
+              icon: const Icon(Icons.checklist_rounded),
+              onPressed: () => NoteEditorScreen.open(context, checklist: true),
+            ),
           IconButton(
             tooltip: _grid ? 'List view' : 'Grid view',
             icon: Icon(_grid ? Icons.view_agenda_outlined : Icons.grid_view_rounded),
             onPressed: () => setState(() => _grid = !_grid),
           ),
-          IconButton(
-            tooltip: archived ? 'Show notes' : 'Show archive',
-            icon: Icon(archived ? Icons.sticky_note_2_outlined : Icons.archive_outlined),
-            onPressed: () => notes.setFilter(archived ? NoteFilter.active : NoteFilter.archived),
-          ),
+          if (!archived)
+            IconButton(
+              tooltip: 'Archive',
+              icon: const Icon(Icons.archive_outlined),
+              onPressed: () => notes.setFilter(NoteFilter.archived),
+            ),
         ],
       ),
       body: Column(
@@ -105,9 +122,6 @@ class _NotesScreenState extends State<NotesScreen> {
                     title: archived
                         ? 'Archive is empty'
                         : (notes.query.isEmpty ? 'No notes yet' : 'No matching notes'),
-                    message: archived
-                        ? 'Archived notes are kept here, out of the way.'
-                        : 'Capture ideas, lists and anything worth remembering.',
                   )
                 : _grid
                 ? _MasonryGrid(notes: list)
@@ -122,24 +136,11 @@ class _NotesScreenState extends State<NotesScreen> {
       ),
       floatingActionButton: archived
           ? null
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                FloatingActionButton.small(
-                  heroTag: 'notes-checklist',
-                  tooltip: 'New checklist',
-                  onPressed: () => NoteEditorScreen.open(context, checklist: true),
-                  child: const Icon(Icons.checklist_rounded),
-                ),
-                const SizedBox(height: 12),
-                FloatingActionButton.extended(
-                  heroTag: 'notes-fab',
-                  onPressed: () => NoteEditorScreen.open(context),
-                  icon: const Icon(Icons.edit_rounded),
-                  label: const Text('New note'),
-                ),
-              ],
+          : FloatingActionButton(
+              heroTag: 'notes-fab',
+              tooltip: 'New note',
+              onPressed: () => NoteEditorScreen.open(context),
+              child: const Icon(Icons.edit_rounded),
             ),
     );
   }

@@ -158,12 +158,6 @@ class FocusScreen extends StatelessWidget {
             icon: const Icon(Icons.task_alt_rounded),
             label: const Text('Focus on a task from today'),
           ),
-          const SizedBox(height: 8),
-          Text(
-            'You will get a notification when the timer ends, even if PalNote is closed.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-          ),
         ],
       ),
     );

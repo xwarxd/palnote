@@ -283,7 +283,7 @@ class LocalReminderService implements ReminderService {
         const AndroidNotificationChannel(
           _reviewChannel,
           'Daily review',
-          description: 'Evening prompt to review your day and journal',
+          description: 'Evening prompt to review your day',
         ),
       );
     }
@@ -514,7 +514,7 @@ class LocalReminderService implements ReminderService {
     await _plugin.zonedSchedule(
       id: ReminderPlanner.dailyReviewId,
       title: 'How did today go?',
-      body: 'Tick off what you finished and write a few lines in your journal.',
+      body: 'Tick off what you finished and write a few lines in your diary.',
       scheduledDate: tz.TZDateTime.from(at, tz.local),
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(

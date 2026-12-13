@@ -48,7 +48,7 @@ class _SearchScreenState extends State<SearchScreen> {
           autofocus: true,
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
-            hintText: 'Search tasks, notes and journal',
+            hintText: 'Search tasks, notes and diary',
             fillColor: Colors.transparent,
             suffixIcon: _query.isEmpty
                 ? null
@@ -67,8 +67,7 @@ class _SearchScreenState extends State<SearchScreen> {
       body: _query.trim().isEmpty
           ? const EmptyState(
               icon: Icons.search_rounded,
-              title: 'Search everything',
-              message: 'Find tasks, notes and journal entries by any word.',
+              title: 'Tasks, notes and diary',
             )
           : nothing
           ? EmptyState(
@@ -126,7 +125,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     ),
                 ],
                 if (entries.isNotEmpty) ...[
-                  SectionHeader('Journal · ${entries.length}'),
+                  SectionHeader('Diary · ${entries.length}'),
                   for (final e in entries.take(50))
                     ListTile(
                       leading: Text(e.emoji, style: const TextStyle(fontSize: 24)),

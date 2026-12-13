@@ -7,11 +7,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:palnote/app.dart';
-import 'package:palnote/data/models/recurrence.dart';
-import 'package:palnote/data/models/task_item.dart';
+import 'package:palnote/data/models/activity.dart';
+
 import 'package:palnote/data/repositories/repositories.dart';
 import 'package:palnote/services/notification_service.dart';
 import 'package:palnote/services/settings_store.dart';
+import 'package:palnote/state/life_plan.dart';
+import 'package:palnote/state/notes_controller.dart';
+import 'package:palnote/state/now_controller.dart';
 import 'package:palnote/state/planner_controller.dart';
 import 'package:palnote/ui/home_shell.dart';
 import 'package:palnote/ui/screens/today_screen.dart';
@@ -57,7 +60,6 @@ void main() {
   for (final theme in ['light', 'dark']) {
     testWidgets('shots $theme', (tester) async {
       debugDisableShadows = false;
-      addTearDown(() => debugDisableShadows = true);
       tester.view.physicalSize = const Size(392, 850) * 3;
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
@@ -81,18 +83,13 @@ void main() {
       final planner = ctx.read<PlannerController>();
       final today = DateTime.now();
       await tester.runAsync(() async {
-        const daily = Recurrence(type: RepeatType.daily);
-        await planner.saveTasks([
-          makeTask(id: 'wake', title: 'Wake up', date: today, start: 9 * 60, duration: 5, categoryId: 'cat-personal', recurrence: daily, reminder: true, style: AlarmStyle.alarm),
-          makeTask(id: 'care', title: 'Morning care', date: today, start: 9 * 60 + 5, duration: 15, categoryId: 'cat-health', recurrence: daily).copyWith(subtasks: const [Subtask(title: 'Brush teeth'), Subtask(title: 'Face wash'), Subtask(title: 'Moisturiser')]),
-          makeTask(id: 'breakfast', title: 'Breakfast', date: today, start: 9 * 60 + 30, duration: 20, categoryId: 'cat-health', recurrence: daily),
-          makeTask(id: 'walk', title: 'Walk', date: today, start: 19 * 60, duration: 30, categoryId: 'cat-health', recurrence: daily, reminder: true),
-          makeTask(id: 'code', title: 'Study coding', date: today, start: 21 * 60, duration: 60, categoryId: 'cat-study', recurrence: daily, priority: 2),
-          makeTask(id: 'money', title: 'Money hour', date: today, start: 22 * 60, duration: 60, categoryId: 'cat-work', recurrence: daily),
-          makeTask(id: 'strength', title: 'Strength exercises', date: today, categoryId: 'cat-health', recurrence: const Recurrence(type: RepeatType.daily, interval: 2)),
-        ]);
-        await planner.setDone(planner.taskById('wake')!, today, true);
-        await planner.setDone(planner.taskById('eggs')!, today, true);
+        await LifePlan.install(planner, ctx.read<NotesController>());
+        for (final id in ['life-wake', 'life-stretch', 'life-breakfast', 'life-strength']) {
+          await planner.setDone(planner.taskById(id)!, today, true);
+        }
+        final morning = DateTime(today.year, today.month, today.day, 10, 10);
+        await repos.activities.upsert(Activity(id: 'a1', title: 'Chess', start: morning, end: morning.add(const Duration(minutes: 35))));
+        await ctx.read<NowController>().load();
       });
       await _settle(tester);
 
@@ -104,9 +101,29 @@ void main() {
       }
       nav.go(ShellTab.today);
       await _settle(tester);
-      await tester.tap(find.text('Morning care'));
+      await tester.runAsync(() async {
+        final now = ctx.read<NowController>();
+        await now.start(instance: planner.instancesFor(today).firstWhere((i) => i.task.id == 'life-study'));
+      });
+      await _settle(tester);
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/${theme}_today_running.png'));
+      nav.go(ShellTab.you);
+      await _settle(tester);
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/${theme}_you_running.png'));
+      nav.go(ShellTab.today);
+      await _settle(tester);
+      await tester.drag(find.byType(CustomScrollView).first, const Offset(0, -500));
+      await _settle(tester);
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/${theme}_today_scrolled.png'));
+      await tester.drag(find.byType(CustomScrollView).first, const Offset(0, 800));
+      await _settle(tester);
+      await tester.scrollUntilVisible(find.text('Side project'), 300,
+          scrollable: find.descendant(of: find.byType(TodayScreen), matching: find.byType(Scrollable)).first);
+      await _settle(tester);
+      await tester.tap(find.text('Side project').last);
       await _settle(tester);
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/${theme}_details.png'));
+      debugDisableShadows = true;
     });
   }
 }

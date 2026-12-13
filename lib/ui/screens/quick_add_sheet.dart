@@ -123,11 +123,6 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Quick add', style: theme.textTheme.titleLarge),
-          const SizedBox(height: 4),
-          Text(
-            'Try "Call mom tomorrow at 6pm for 30m !high #personal"',
-            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-          ),
           const SizedBox(height: 14),
           TextField(
             controller: _controller,
@@ -136,7 +131,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _add(),
             decoration: const InputDecoration(
-              hintText: 'Add a task',
+              hintText: 'Gym tomorrow 6pm 1h #health',
               prefixIcon: Icon(Icons.bolt_rounded),
             ),
           ),

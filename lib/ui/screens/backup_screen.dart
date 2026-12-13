@@ -83,7 +83,7 @@ class _BackupScreenState extends State<BackupScreen> {
         title: const Text('Restore backup?'),
         content: Text(
           'This backup$when has ${data.tasks.length} tasks, ${data.notes.length} notes, '
-          '${data.journal.length} journal entries and ${data.routines.length} routines.\n\n'
+          '${data.journal.length} diary entries and ${data.routines.length} routines.\n\n'
           'Merge adds it to what you have now. Replace erases current data first.',
         ),
         actions: [
@@ -159,7 +159,7 @@ class _BackupScreenState extends State<BackupScreen> {
     final ok = await confirm(
       context,
       title: 'Erase all data?',
-      message: 'Every task, note, journal entry and routine will be deleted. Export a backup first if you might need them.',
+      message: 'Every task, note, diary entry and routine will be deleted. Export a backup first if you might need them.',
       confirmLabel: 'Erase',
     );
     if (!ok || !mounted) return;
@@ -183,24 +183,7 @@ class _BackupScreenState extends State<BackupScreen> {
           ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
             children: [
-              SoftCard(
-                color: scheme.primary.withValues(alpha: 0.08),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.lock_outline_rounded, color: scheme.primary),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'PalNote keeps everything on your phone and needs no account. '
-                        'Use the share sheet to save backups to Google Drive, and calendar files to open in Google Calendar.',
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SectionHeader('Backup', padding: EdgeInsets.fromLTRB(4, 20, 4, 8)),
+              const SectionHeader('Backup', padding: EdgeInsets.fromLTRB(4, 8, 4, 8)),
               SoftCard(
                 padding: EdgeInsets.zero,
                 child: Column(
@@ -208,14 +191,12 @@ class _BackupScreenState extends State<BackupScreen> {
                     ListTile(
                       leading: const Icon(Icons.cloud_upload_outlined),
                       title: const Text('Export backup'),
-                      subtitle: const Text('Save to Google Drive, email it or keep it on your phone'),
                       onTap: _exportBackup,
                     ),
                     const Divider(indent: 16, endIndent: 16),
                     ListTile(
                       leading: const Icon(Icons.cloud_download_outlined),
                       title: const Text('Restore from backup'),
-                      subtitle: const Text('Pick a PalNote backup file (.json), from Drive or Files'),
                       onTap: _importBackup,
                     ),
                   ],
@@ -248,14 +229,6 @@ class _BackupScreenState extends State<BackupScreen> {
                       onTap: _importCalendar,
                     ),
                   ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
-                  'Tip: any single task can be sent to Google Calendar from its details sheet.',
-                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                 ),
               ),
               const SectionHeader('Danger zone', padding: EdgeInsets.fromLTRB(4, 20, 4, 8)),

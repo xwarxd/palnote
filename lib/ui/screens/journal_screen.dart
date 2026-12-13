@@ -10,7 +10,10 @@ import '../widgets/common.dart';
 
 /// Diary: one entry per day with a mood, free writing and gratitude.
 class JournalScreen extends StatelessWidget {
-  const JournalScreen({super.key});
+  const JournalScreen({super.key, this.header});
+
+  /// Replaces the title, e.g. with the Notes / Diary switch.
+  final Widget? header;
 
   @override
   Widget build(BuildContext context) {
@@ -25,14 +28,16 @@ class JournalScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Journal'),
+        title: header ?? const Text('Diary'),
         actions: [
           IconButton(
             tooltip: 'Write for another day',
             icon: const Icon(Icons.edit_calendar_rounded),
             onPressed: () async {
               final d = await pickDate(context, initial: today, last: today);
-              if (d != null && context.mounted) JournalEditorScreen.open(context, d);
+              if (d != null && context.mounted) {
+                JournalEditorScreen.open(context, d);
+              }
             },
           ),
         ],
@@ -40,50 +45,103 @@ class JournalScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
         children: [
-          SoftCard(
-            onTap: () => JournalEditorScreen.open(context, today),
-            child: Row(
-              children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Text(
-                    todayEntry?.emoji ?? '✍️',
-                    style: const TextStyle(fontSize: 28),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          if (todayEntry == null)
+            SoftCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('How was today?', style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        todayEntry == null ? 'How was your day?' : 'Today\'s entry',
-                        style: theme.textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        todayEntry == null
-                            ? 'Take a minute to write it down.'
-                            : (todayEntry.content.isEmpty
-                                  ? 'Feeling ${todayEntry.moodLabel.toLowerCase()}'
-                                  : todayEntry.content.replaceAll('\n', ' ')),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
+                      for (var m = 1; m <= 5; m++)
+                        Flexible(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 3),
+                            child: Semantics(
+                              button: true,
+                              label: JournalEntry.moodLabels[m - 1],
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(18),
+                                onTap: () => JournalEditorScreen.open(
+                                  context,
+                                  today,
+                                  mood: m,
+                                ),
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 54,
+                                  ),
+                                  child: AspectRatio(
+                                    aspectRatio: 1,
+                                    child: Container(
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: scheme.surfaceContainer,
+                                        borderRadius: BorderRadius.circular(18),
+                                      ),
+                                      child: Text(
+                                        JournalEntry.moodEmoji[m - 1],
+                                        style: const TextStyle(fontSize: 26),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
-                ),
-                Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
-              ],
+                ],
+              ),
+            )
+          else
+            SoftCard(
+              onTap: () => JournalEditorScreen.open(context, today),
+              child: Row(
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainer,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Text(
+                      todayEntry.emoji,
+                      style: const TextStyle(fontSize: 26),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Today', style: theme.textTheme.titleMedium),
+                        const SizedBox(height: 2),
+                        Text(
+                          todayEntry.content.isEmpty
+                              ? todayEntry.moodLabel
+                              : todayEntry.content.replaceAll('\n', ' '),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
             ),
-          ),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -106,52 +164,57 @@ class JournalScreen extends StatelessWidget {
               ),
             ],
           ),
-          const SectionHeader('Mood, last 14 days', padding: EdgeInsets.fromLTRB(4, 20, 4, 8)),
-          SoftCard(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (var i = 0; i < trend.length; i++)
-                  Column(
-                    children: [
-                      Container(
-                        width: 14,
-                        height: 50,
-                        alignment: Alignment.bottomCenter,
-                        child: Container(
+          if (trend.any((m) => m != null)) ...[
+            const SectionHeader(
+              'Mood, last 14 days',
+              padding: EdgeInsets.fromLTRB(4, 20, 4, 8),
+            ),
+            SoftCard(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (var i = 0; i < trend.length; i++)
+                    Column(
+                      children: [
+                        Container(
                           width: 14,
-                          height: trend[i] == null ? 4 : 10.0 * trend[i]!,
-                          decoration: BoxDecoration(
-                            color: trend[i] == null
-                                ? scheme.outlineVariant
-                                : _moodColor(trend[i]!),
-                            borderRadius: BorderRadius.circular(6),
+                          height: 50,
+                          alignment: Alignment.bottomCenter,
+                          child: Container(
+                            width: 14,
+                            height: trend[i] == null ? 4 : 10.0 * trend[i]!,
+                            decoration: BoxDecoration(
+                              color: trend[i] == null
+                                  ? scheme.outlineVariant
+                                  : _moodColor(trend[i]!),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        DateUtil.weekdayLetter(
-                          DateUtil.addDays(today, i - trend.length + 1).weekday,
+                        const SizedBox(height: 4),
+                        Text(
+                          DateUtil.weekdayLetter(
+                            DateUtil.addDays(
+                              today,
+                              i - trend.length + 1,
+                            ).weekday,
+                          ),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
-                        style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-          const SectionHeader('Entries', padding: EdgeInsets.fromLTRB(4, 20, 4, 8)),
-          if (entries.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 12),
-              child: EmptyState(
-                icon: Icons.menu_book_rounded,
-                title: 'Your journal is empty',
-                message: 'Entries you write will appear here, newest first.',
+                      ],
+                    ),
+                ],
               ),
-            )
-          else
+            ),
+          ],
+          if (entries.isNotEmpty)
+            const SectionHeader(
+              'Entries',
+              padding: EdgeInsets.fromLTRB(4, 20, 4, 8),
+            ),
+          if (entries.isNotEmpty)
             for (final e in entries)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -164,11 +227,15 @@ class JournalScreen extends StatelessWidget {
                         children: [
                           Text(
                             DateFormat('d').format(e.date),
-                            style: theme.textTheme.headlineSmall?.copyWith(color: scheme.primary),
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              color: scheme.primary,
+                            ),
                           ),
                           Text(
                             DateFormat('MMM').format(e.date).toUpperCase(),
-                            style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
                         ],
                       ),
@@ -181,11 +248,18 @@ class JournalScreen extends StatelessWidget {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    e.title.isEmpty ? DateFormat('EEEE').format(e.date) : e.title,
-                                    style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                                    e.title.isEmpty
+                                        ? DateFormat('EEEE').format(e.date)
+                                        : e.title,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
-                                Text(e.emoji, style: const TextStyle(fontSize: 20)),
+                                Text(
+                                  e.emoji,
+                                  style: const TextStyle(fontSize: 20),
+                                ),
                               ],
                             ),
                             if (e.content.isNotEmpty) ...[
@@ -194,7 +268,9 @@ class JournalScreen extends StatelessWidget {
                                 e.content,
                                 maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(height: 1.4),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  height: 1.4,
+                                ),
                               ),
                             ],
                           ],
@@ -260,12 +336,19 @@ class _StatCard extends StatelessWidget {
 }
 
 class JournalEditorScreen extends StatefulWidget {
-  const JournalEditorScreen({super.key, required this.date});
+  const JournalEditorScreen({super.key, required this.date, this.mood});
   final DateTime date;
 
-  static Future<void> open(BuildContext context, DateTime date) => Navigator.of(context).push(
-    MaterialPageRoute(builder: (_) => JournalEditorScreen(date: DateUtil.dateOnly(date))),
-  );
+  /// A mood already picked, e.g. from the "How was today?" faces.
+  final int? mood;
+
+  static Future<void> open(BuildContext context, DateTime date, {int? mood}) =>
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              JournalEditorScreen(date: DateUtil.dateOnly(date), mood: mood),
+        ),
+      );
 
   @override
   State<JournalEditorScreen> createState() => _JournalEditorScreenState();
@@ -277,6 +360,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
   late final TextEditingController _content;
   late final TextEditingController _gratitude;
   int _mood = 3;
+  bool _moodPicked = false;
   bool _deleted = false;
 
   @override
@@ -286,7 +370,8 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
     _title = TextEditingController(text: _existing?.title ?? '');
     _content = TextEditingController(text: _existing?.content ?? '');
     _gratitude = TextEditingController(text: _existing?.gratitude ?? '');
-    _mood = _existing?.mood ?? 3;
+    _mood = widget.mood ?? _existing?.mood ?? 3;
+    _moodPicked = widget.mood != null;
   }
 
   @override
@@ -305,8 +390,8 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
     final gratitude = _gratitude.text.trim();
     final e = _existing;
     if (e == null && title.isEmpty && content.isEmpty && gratitude.isEmpty) {
-      // Only a mood was picked: still worth saving if it was changed.
-      if (_mood == 3) return;
+      // Only a mood was picked: still worth saving.
+      if (!_moodPicked) return;
     }
     if (e != null &&
         e.title == title &&
@@ -357,7 +442,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
                   final ok = await confirm(
                     context,
                     title: 'Delete entry?',
-                    message: 'This journal entry will be removed.',
+                    message: 'This diary entry will be removed.',
                   );
                   if (!ok || !context.mounted) return;
                   final journal = context.read<JournalController>();
@@ -370,7 +455,10 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
                     messenger.showSnackBar(
                       SnackBar(
                         content: const Text('Entry deleted'),
-                        action: SnackBarAction(label: 'Undo', onPressed: () => journal.restore(removed)),
+                        action: SnackBarAction(
+                          label: 'Undo',
+                          onPressed: () => journal.restore(removed),
+                        ),
                       ),
                     );
                   }
@@ -387,31 +475,53 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 for (var m = 1; m <= 5; m++)
-                  Semantics(
-                    button: true,
-                    selected: _mood == m,
-                    label: JournalEntry.moodLabels[m - 1],
-                    child: GestureDetector(
-                      onTap: () => setState(() => _mood = m),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: _mood == m ? scheme.primary.withValues(alpha: 0.15) : Colors.transparent,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: _mood == m ? scheme.primary : scheme.outlineVariant,
-                          ),
-                        ),
-                        child: Column(
-                          children: [
-                            Text(
-                              JournalEntry.moodEmoji[m - 1],
-                              style: TextStyle(fontSize: _mood == m ? 32 : 26),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: Semantics(
+                        button: true,
+                        selected: _mood == m,
+                        label: JournalEntry.moodLabels[m - 1],
+                        child: GestureDetector(
+                          onTap: () => setState(() {
+                            _mood = m;
+                            _moodPicked = true;
+                          }),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 10,
+                              horizontal: 2,
                             ),
-                            const SizedBox(height: 4),
-                            Text(JournalEntry.moodLabels[m - 1], style: theme.textTheme.labelSmall),
-                          ],
+                            decoration: BoxDecoration(
+                              color: _mood == m
+                                  ? scheme.primary.withValues(alpha: 0.15)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: _mood == m
+                                    ? scheme.primary
+                                    : scheme.outlineVariant,
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                Text(
+                                  JournalEntry.moodEmoji[m - 1],
+                                  style: TextStyle(
+                                    fontSize: _mood == m ? 32 : 26,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  JournalEntry.moodLabels[m - 1],
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall,
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -445,7 +555,11 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.favorite_rounded, size: 18, color: scheme.primary),
+                      Icon(
+                        Icons.favorite_rounded,
+                        size: 18,
+                        color: scheme.primary,
+                      ),
                       const SizedBox(width: 8),
                       Text('Grateful for', style: theme.textTheme.titleSmall),
                     ],
@@ -455,7 +569,9 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
                     maxLines: null,
                     minLines: 3,
                     textCapitalization: TextCapitalization.sentences,
-                    decoration: borderless.copyWith(hintText: 'Three good things from today'),
+                    decoration: borderless.copyWith(
+                      hintText: 'Three good things from today',
+                    ),
                   ),
                 ],
               ),

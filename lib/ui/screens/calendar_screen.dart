@@ -10,10 +10,12 @@ import '../home_shell.dart';
 import '../widgets/common.dart';
 import '../widgets/task_tile.dart';
 import 'journal_screen.dart';
+import 'routines_screen.dart';
 import 'task_details_sheet.dart';
 import 'task_editor_screen.dart';
 
-/// Month view with each day's load, plus that day's agenda.
+/// Plan: the month, with how past days went and which days have plans of
+/// their own, plus the selected day's agenda and the routines.
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
 
@@ -45,18 +47,32 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final today = DateUtil.today();
 
     final first = DateTime(_month.year, _month.month);
-    final gridStart = DateUtil.startOfWeek(first, firstWeekday: settings.firstWeekday);
-    final cells = DateUtil.daysBetween(gridStart, first) +
+    final gridStart = DateUtil.startOfWeek(
+      first,
+      firstWeekday: settings.firstWeekday,
+    );
+    final cells =
+        DateUtil.daysBetween(gridStart, first) +
         DateUtil.daysInMonth(_month.year, _month.month);
     final weeks = (cells / 7).ceil();
-    final visibleDays = List.generate(weeks * 7, (i) => DateUtil.addDays(gridStart, i));
+    final visibleDays = List.generate(
+      weeks * 7,
+      (i) => DateUtil.addDays(gridStart, i),
+    );
     final agenda = planner.instancesFor(_selected);
     final entry = journal.entryFor(_selected);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Calendar'),
+        title: const Text('Plan'),
         actions: [
+          IconButton(
+            tooltip: 'Routines',
+            icon: const Icon(Icons.view_agenda_outlined),
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const RoutinesScreen())),
+          ),
           TextButton(
             onPressed: () => setState(() {
               _selected = today;
@@ -71,7 +87,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Card(
+            child: SoftCard(
+              padding: EdgeInsets.zero,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
                 child: GestureDetector(
@@ -105,7 +122,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       ),
                       Row(
                         children: [
-                          for (final wd in DateUtil.orderedWeekdays(settings.firstWeekday))
+                          for (final wd in DateUtil.orderedWeekdays(
+                            settings.firstWeekday,
+                          ))
                             Expanded(
                               child: Center(
                                 child: Text(
@@ -133,6 +152,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
                               selected: DateUtil.isSameDay(d, _selected),
                               isToday: DateUtil.isSameDay(d, today),
                               progress: planner.progressFor(d),
+                              oneOffs: planner
+                                  .instancesFor(d)
+                                  .where((i) => !i.task.repeats)
+                                  .length,
+                              past: !d.isAfter(today),
                               mood: journal.entryFor(d)?.emoji,
                               onTap: () => setState(() {
                                 _selected = d;
@@ -165,7 +189,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 IconButton(
                   tooltip: 'Add task on this day',
                   icon: const Icon(Icons.add_circle_outline_rounded, size: 22),
-                  onPressed: () => TaskEditorScreen.open(context, date: _selected),
+                  onPressed: () =>
+                      TaskEditorScreen.open(context, date: _selected),
                 ),
               ],
             ),
@@ -174,8 +199,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
               child: Text(
-                'Nothing on this day.',
-                style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                'Nothing planned',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ),
           for (final i in agenda)
@@ -193,20 +220,28 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 onTap: () => JournalEditorScreen.open(context, _selected),
                 child: Row(
                   children: [
-                    Text(entry?.emoji ?? '📝', style: const TextStyle(fontSize: 24)),
+                    Text(
+                      entry?.emoji ?? '📝',
+                      style: const TextStyle(fontSize: 24),
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         entry == null
-                            ? 'Write a journal entry for this day'
+                            ? 'Write about this day'
                             : (entry.title.isNotEmpty
                                   ? entry.title
-                                  : (entry.content.isEmpty ? 'Journal entry' : entry.content)),
+                                  : (entry.content.isEmpty
+                                        ? 'Diary entry'
+                                        : entry.content)),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ],
                 ),
               ),
@@ -224,6 +259,8 @@ class _DayCell extends StatelessWidget {
     required this.selected,
     required this.isToday,
     required this.progress,
+    required this.oneOffs,
+    required this.past,
     required this.mood,
     required this.onTap,
   });
@@ -233,6 +270,10 @@ class _DayCell extends StatelessWidget {
   final bool selected;
   final bool isToday;
   final DayProgress progress;
+
+  /// One-off tasks: what makes this day different from the usual routine.
+  final int oneOffs;
+  final bool past;
   final String? mood;
   final VoidCallback onTap;
 
@@ -240,65 +281,83 @@ class _DayCell extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    const green = Color(0xFF2EAD6B);
     final fg = selected
-        ? Colors.white
+        ? scheme.surface
         : (!inMonth
-              ? scheme.onSurfaceVariant.withValues(alpha: 0.45)
+              ? scheme.onSurfaceVariant.withValues(alpha: 0.4)
               : (isToday ? scheme.primary : scheme.onSurface));
-    return Padding(
-      padding: const EdgeInsets.all(2),
-      child: Material(
-        color: selected ? scheme.primary : Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Container(
-            decoration: isToday && !selected
-                ? BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: scheme.primary.withValues(alpha: 0.6)),
-                  )
-                : null,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  '${day.day}',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: isToday || selected ? FontWeight.w800 : FontWeight.w500,
-                    color: fg,
-                  ),
+    final showRing = past && inMonth && progress.total > 0 && !selected;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: DateFormat('EEEE d MMMM').format(day),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 36,
+                height: 36,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    if (selected)
+                      Container(
+                        decoration: BoxDecoration(
+                          color: scheme.onSurface,
+                          shape: BoxShape.circle,
+                        ),
+                      )
+                    else if (isToday)
+                      Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: scheme.primary, width: 1.6),
+                        ),
+                      ),
+                    if (showRing && !isToday)
+                      ProgressRing(
+                        value: progress.ratio,
+                        size: 36,
+                        stroke: 2.5,
+                        color: progress.complete ? green : scheme.primary,
+                        trackColor: scheme.outlineVariant,
+                      ),
+                    Text(
+                      '${day.day}',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: isToday || selected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                        color: fg,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 3),
-                SizedBox(
-                  height: 14,
-                  child: mood != null
-                      ? Text(mood!, style: const TextStyle(fontSize: 11))
-                      : (progress.total > 0
-                            ? Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  for (var i = 0; i < progress.total.clamp(0, 3); i++)
-                                    Container(
-                                      width: 5,
-                                      height: 5,
-                                      margin: const EdgeInsets.symmetric(horizontal: 1),
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: selected
-                                            ? Colors.white
-                                            : (i < progress.done
-                                                  ? const Color(0xFF2EAD6B)
-                                                  : scheme.primary.withValues(alpha: inMonth ? 1 : 0.4)),
-                                      ),
-                                    ),
-                                ],
-                              )
-                            : null),
-                ),
-              ],
-            ),
+              ),
+              SizedBox(
+                height: 14,
+                child: mood != null
+                    ? Text(mood!, style: const TextStyle(fontSize: 10))
+                    : (oneOffs > 0 && inMonth
+                          ? Center(
+                              child: Container(
+                                width: 5,
+                                height: 5,
+                                decoration: BoxDecoration(
+                                  color: scheme.primary,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            )
+                          : null),
+              ),
+            ],
           ),
         ),
       ),
