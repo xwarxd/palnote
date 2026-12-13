@@ -87,48 +87,71 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 onPageChanged: (p) => setState(() => _page = p),
                 children: [
                   for (final (icon, title, body) in _slides)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 32),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (icon == Icons.calendar_today_rounded) ...[
-                            const PalNoteLogo(size: 96),
-                            const SizedBox(height: 36),
-                          ] else ...[
-                            Container(
-                              width: 120,
-                              height: 120,
-                              decoration: BoxDecoration(
-                                color: scheme.primary.withValues(alpha: 0.12),
-                                shape: BoxShape.circle,
+                    Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 32,
+                          vertical: 16,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (icon == Icons.calendar_today_rounded) ...[
+                              const PalNoteLogo(size: 96),
+                              const SizedBox(height: 36),
+                            ] else ...[
+                              Container(
+                                width: 120,
+                                height: 120,
+                                decoration: BoxDecoration(
+                                  color: scheme.primary.withValues(alpha: 0.12),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  icon,
+                                  size: 56,
+                                  color: scheme.primary,
+                                ),
                               ),
-                              child: Icon(icon, size: 56, color: scheme.primary),
+                              const SizedBox(height: 36),
+                            ],
+                            Text(
+                              title,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.headlineMedium,
                             ),
-                            const SizedBox(height: 36),
+                            const SizedBox(height: 14),
+                            Text(
+                              body,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
                           ],
-                          Text(title, textAlign: TextAlign.center, style: theme.textTheme.headlineMedium),
-                          const SizedBox(height: 14),
-                          Text(
-                            body,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodyLarge?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 32,
+                      vertical: 24,
+                    ),
                     child: Column(
                       children: [
                         const PalNoteLogo(size: 72),
                         const SizedBox(height: 24),
-                        Text('Welcome to PalNote', style: theme.textTheme.headlineMedium),
+                        Text(
+                          'Welcome to PalNote',
+                          style: theme.textTheme.headlineMedium,
+                        ),
                         const SizedBox(height: 8),
                         Text(
                           'No account needed. Everything stays on your phone.',
                           textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyLarge?.copyWith(color: scheme.onSurfaceVariant),
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
                         const SizedBox(height: 28),
                         TextField(
@@ -142,21 +165,30 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         const SizedBox(height: 12),
                         CheckboxListTile(
                           value: _addSamples,
-                          onChanged: (v) => setState(() => _addSamples = v ?? false),
+                          onChanged: (v) =>
+                              setState(() => _addSamples = v ?? false),
                           title: const Text('Add example routines'),
-                          subtitle: const Text('A "Workday" and a "Weekend" plan to start from'),
+                          subtitle: const Text(
+                            'A "Workday" and a "Weekend" plan to start from',
+                          ),
                           controlAffinity: ListTileControlAffinity.leading,
                           contentPadding: EdgeInsets.zero,
                         ),
                         const SizedBox(height: 8),
                         Row(
                           children: [
-                            Icon(Icons.notifications_active_outlined, color: scheme.primary, size: 20),
+                            Icon(
+                              Icons.notifications_active_outlined,
+                              color: scheme.primary,
+                              size: 20,
+                            ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 'Next, allow notifications and alarms so PalNote can remind you.',
-                                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
                               ),
                             ),
                           ],
@@ -180,7 +212,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           width: i == _page ? 22 : 8,
                           height: 8,
                           decoration: BoxDecoration(
-                            color: i == _page ? scheme.primary : scheme.outlineVariant,
+                            color: i == _page
+                                ? scheme.primary
+                                : scheme.outlineVariant,
                             borderRadius: BorderRadius.circular(4),
                           ),
                         ),

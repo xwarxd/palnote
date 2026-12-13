@@ -20,7 +20,10 @@ class PalNoteLogo extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color.lerp(scheme.primary, Colors.white, 0.35)!, scheme.primary],
+          colors: [
+            Color.lerp(scheme.primary, Colors.white, 0.35)!,
+            scheme.primary,
+          ],
         ),
         boxShadow: [
           BoxShadow(
@@ -33,7 +36,11 @@ class PalNoteLogo extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          Icon(Icons.sticky_note_2_rounded, color: Colors.white, size: size * 0.56),
+          Icon(
+            Icons.sticky_note_2_rounded,
+            color: Colors.white,
+            size: size * 0.56,
+          ),
           Positioned(
             right: size * 0.14,
             bottom: size * 0.14,
@@ -259,7 +266,9 @@ class ColorChoice extends StatelessWidget {
                   color: colors[i],
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: i == selected ? scheme.onSurface : scheme.outlineVariant,
+                    color: i == selected
+                        ? scheme.onSurface
+                        : scheme.outlineVariant,
                     width: i == selected ? 2.5 : 1,
                   ),
                 ),
@@ -296,45 +305,51 @@ class WeekdayPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        for (final d in DateUtil.orderedWeekdays(firstWeekday))
-          Semantics(
-            label: DateUtil.weekdayShort(d),
-            selected: selected.contains(d),
-            button: true,
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: () {
-                final next = {...selected};
-                if (!next.remove(d)) next.add(d);
-                onChanged(next);
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: selected.contains(d)
-                      ? scheme.primary
-                      : scheme.surfaceContainerHigh,
-                ),
-                child: Text(
-                  DateUtil.weekdayLetter(d),
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: selected.contains(d)
-                        ? Colors.white
-                        : scheme.onSurfaceVariant,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Seven circles must fit on the narrowest phones too.
+        final size = ((constraints.maxWidth - 6 * 4) / 7).clamp(28.0, 40.0);
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            for (final d in DateUtil.orderedWeekdays(firstWeekday))
+              Semantics(
+                label: DateUtil.weekdayShort(d),
+                selected: selected.contains(d),
+                button: true,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () {
+                    final next = {...selected};
+                    if (!next.remove(d)) next.add(d);
+                    onChanged(next);
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    width: size,
+                    height: size,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: selected.contains(d)
+                          ? scheme.primary
+                          : scheme.surfaceContainerHigh,
+                    ),
+                    child: Text(
+                      DateUtil.weekdayLetter(d),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: selected.contains(d)
+                            ? Colors.white
+                            : scheme.onSurfaceVariant,
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-      ],
+          ],
+        );
+      },
     );
   }
 }
@@ -362,8 +377,11 @@ class MiniBarChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final max = maxValue ??
-        values.fold<double>(0, (m, v) => v > m ? v : m).clamp(1, double.infinity);
+    final max =
+        maxValue ??
+        values
+            .fold<double>(0, (m, v) => v > m ? v : m)
+            .clamp(1, double.infinity);
     return SizedBox(
       height: height,
       child: Row(

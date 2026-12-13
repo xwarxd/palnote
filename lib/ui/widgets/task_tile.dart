@@ -47,10 +47,14 @@ class TaskTile extends StatelessWidget {
           children: [
             Icon(icon, size: 14, color: color ?? scheme.onSurfaceVariant),
             const SizedBox(width: 3),
-            Text(
-              text,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: color ?? scheme.onSurfaceVariant,
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: color ?? scheme.onSurfaceVariant,
+                ),
               ),
             ),
           ],

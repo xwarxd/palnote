@@ -59,15 +59,17 @@ class MoreScreen extends StatelessWidget {
               children: [
                 const PalNoteLogo(size: 56),
                 const SizedBox(width: 16),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('PalNote', style: theme.textTheme.headlineSmall),
-                    Text(
-                      'Your day, planned and remembered',
-                      style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                  ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('PalNote', style: theme.textTheme.headlineSmall),
+                      Text(
+                        'Your day, planned and remembered',
+                        style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),

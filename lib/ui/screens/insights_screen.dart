@@ -123,39 +123,54 @@ class _InsightsScreenState extends State<InsightsScreen> {
             onSelectionChanged: (s) => setState(() => _days = s.first),
           ),
           const SizedBox(height: 16),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 1.6,
-            children: [
-              _Metric(
-                icon: Icons.task_alt_rounded,
-                color: scheme.primary,
-                value: '${(data.rate * 100).round()}%',
-                label: 'Completed (${data.doneSum}/${data.totalSum})',
-              ),
-              _Metric(
-                icon: Icons.local_fire_department_rounded,
-                color: const Color(0xFFEF6C3A),
-                value: '${data.streak}',
-                label: 'Perfect-day streak',
-              ),
-              _Metric(
-                icon: Icons.timer_outlined,
-                color: const Color(0xFF7C6CF2),
-                value: '$focusSessions',
-                label: 'Focus sessions',
-              ),
-              _Metric(
-                icon: Icons.mood_rounded,
-                color: const Color(0xFF2EAD6B),
-                value: avgMood == null ? '-' : avgMood.toStringAsFixed(1),
-                label: 'Average mood (of 5)',
-              ),
-            ],
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _Metric(
+                    icon: Icons.task_alt_rounded,
+                    color: scheme.primary,
+                    value: '${(data.rate * 100).round()}%',
+                    label: 'Completed (${data.doneSum}/${data.totalSum})',
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _Metric(
+                    icon: Icons.local_fire_department_rounded,
+                    color: const Color(0xFFEF6C3A),
+                    value: '${data.streak}',
+                    label: 'Perfect-day streak',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _Metric(
+                    icon: Icons.timer_outlined,
+                    color: const Color(0xFF7C6CF2),
+                    value: '$focusSessions',
+                    label: 'Focus sessions',
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _Metric(
+                    icon: Icons.mood_rounded,
+                    color: const Color(0xFF2EAD6B),
+                    value: avgMood == null ? '-' : avgMood.toStringAsFixed(1),
+                    label: 'Average mood (of 5)',
+                  ),
+                ),
+              ],
+            ),
           ),
           const SectionHeader('Tasks completed', padding: EdgeInsets.fromLTRB(4, 20, 4, 8)),
           SoftCard(
@@ -256,16 +271,16 @@ class _Metric extends StatelessWidget {
     return SoftCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Icon(icon, color: color),
+          const SizedBox(height: 10),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(value, style: theme.textTheme.titleLarge),
               Text(
                 label,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
