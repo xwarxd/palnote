@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/theme/app_icons.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../data/models/occurrence.dart';
-import '../../data/models/task_item.dart';
+import '../../state/now_controller.dart';
 import '../../state/planner_controller.dart';
 import '../../state/settings_controller.dart';
+import 'common.dart';
 
-/// A task on a day: check circle, title, time and small status icons.
+/// A task on a day, as a card: check circle, title and one line of detail.
 class TaskTile extends StatelessWidget {
   const TaskTile({
     super.key,
@@ -31,175 +30,147 @@ class TaskTile extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final planner = context.read<PlannerController>();
-    final use24h = context.select<SettingsController, bool>(
-      (s) => s.value.use24h,
-    );
+    final use24h = context.select<SettingsController, bool>((s) => s.value.use24h);
     final task = instance.task;
     final category = planner.categoryById(task.categoryId);
-    final accent = category?.color ?? scheme.primary;
     final done = instance.done;
 
-    final meta = <Widget>[];
-    void addMeta(IconData icon, String text, {Color? color}) {
-      meta.add(
-        Row(
-          mainAxisSize: MainAxisSize.min,
+    return Semantics(
+      label: '${task.title}, ${done ? 'done' : 'not done'}',
+      child: SoftCard(
+        padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
+        radius: 18,
+        color: highlight ? scheme.primaryContainer : null,
+        onTap: onTap,
+        child: Row(
           children: [
-            Icon(icon, size: 14, color: color ?? scheme.onSurfaceVariant),
-            const SizedBox(width: 3),
-            Flexible(
-              child: Text(
-                text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: color ?? scheme.onSurfaceVariant,
+            CheckDot(
+              done: done,
+              color: category?.color ?? scheme.primary,
+              onTap: () => planner.toggleDone(instance),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      task.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontSize: 15,
+                        color: done ? scheme.onSurfaceVariant : null,
+                        decoration: done ? TextDecoration.lineThrough : null,
+                        decorationColor: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    TaskMeta(instance: instance, use24h: use24h, showDate: showDate, showTime: true),
+                  ],
                 ),
               ),
             ),
           ],
-        ),
-      );
-    }
-
-    if (showDate) {
-      addMeta(Icons.event_rounded, DateUtil.relativeLabel(instance.date));
-    }
-    if (task.startMinutes != null) {
-      final start = DateUtil.formatMinutes(task.startMinutes!, use24h: use24h);
-      final text = task.durationMinutes != null && task.durationMinutes! > 0
-          ? '$start · ${DateUtil.formatDuration(task.durationMinutes!)}'
-          : start;
-      addMeta(Icons.schedule_rounded, text);
-    } else {
-      addMeta(Icons.wb_twilight_rounded, 'Anytime');
-    }
-    if (task.subtasks.isNotEmpty) {
-      final d = planner.subtasksDoneOn(task, instance.date);
-      addMeta(Icons.checklist_rounded, '$d/${task.subtasks.length}');
-    }
-    if (category != null) {
-      addMeta(AppIcons.of(category.iconKey), category.name, color: accent);
-    }
-
-    return Semantics(
-      label: '${task.title}, ${done ? 'done' : 'not done'}',
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        color: highlight
-            ? Color.alphaBlend(scheme.primary.withValues(alpha: 0.07), scheme.surface)
-            : null,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(
-            color: highlight ? scheme.primary.withValues(alpha: 0.6) : scheme.outlineVariant,
-            width: highlight ? 1.4 : 1,
-          ),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(width: 5, color: accent.withValues(alpha: done ? 0.35 : 1)),
-                _CheckButton(
-                  done: done,
-                  color: accent,
-                  onPressed: () => planner.toggleDone(instance),
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 12, 8, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        AnimatedDefaultTextStyle(
-                          duration: const Duration(milliseconds: 200),
-                          style: theme.textTheme.titleSmall!.copyWith(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 15,
-                            decoration: done ? TextDecoration.lineThrough : null,
-                            color: done ? scheme.onSurfaceVariant : scheme.onSurface,
-                          ),
-                          child: Text(
-                            task.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                        Wrap(spacing: 10, runSpacing: 4, children: meta),
-                      ],
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (task.priority > 0)
-                        Icon(
-                          Icons.flag_rounded,
-                          size: 18,
-                          color: AppTheme.priorityColor(task.priority),
-                        ),
-                      if (task.hasReminder)
-                        Icon(
-                          task.alarmStyle == AlarmStyle.alarm
-                              ? Icons.alarm_rounded
-                              : Icons.notifications_active_outlined,
-                          size: 17,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      if (task.repeats)
-                        Icon(
-                          Icons.repeat_rounded,
-                          size: 17,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );
   }
 }
 
-class _CheckButton extends StatelessWidget {
-  const _CheckButton({
+/// One muted line about a task: when, how long or how much is left,
+/// checklist progress and category.
+class TaskMeta extends StatelessWidget {
+  const TaskMeta({
+    super.key,
+    required this.instance,
+    required this.use24h,
+    this.showDate = false,
+    this.showTime = false,
+  });
+
+  final TaskInstance instance;
+  final bool use24h;
+  final bool showDate;
+  final bool showTime;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final planner = context.read<PlannerController>();
+    final now = context.watch<NowController>();
+    final task = instance.task;
+    final category = planner.categoryById(task.categoryId);
+
+    final parts = <InlineSpan>[];
+    void add(String text, {Color? color}) {
+      if (parts.isNotEmpty) parts.add(const TextSpan(text: '  ·  '));
+      parts.add(TextSpan(text: text, style: color == null ? null : TextStyle(color: color)));
+    }
+
+    if (showDate) add(DateUtil.relativeLabel(instance.date));
+    if (showTime && task.startMinutes != null) {
+      add(DateUtil.formatMinutes(task.startMinutes!, use24h: use24h));
+    }
+    final left = now.remaining(instance);
+    final logged = now.logged(task.id, instance.dateKey);
+    if (!instance.done && left != null && logged > Duration.zero) {
+      add(
+        left.isNegative
+            ? '${DateUtil.formatDuration(-left.inMinutes)} over'
+            : '${DateUtil.formatDuration(left.inMinutes.clamp(1, 1 << 30))} left',
+        color: scheme.primary,
+      );
+    } else if (task.durationMinutes != null && task.durationMinutes! > 0) {
+      add(DateUtil.formatDuration(task.durationMinutes!));
+    }
+    if (task.subtasks.isNotEmpty) {
+      add('${planner.subtasksDoneOn(task, instance.date)}/${task.subtasks.length}');
+    }
+    if (category != null) add(category.name, color: category.color);
+    if (parts.isEmpty) return const SizedBox.shrink();
+    return Text.rich(
+      TextSpan(children: parts),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+    );
+  }
+}
+
+/// The round check used for tasks: a ring in the category colour, filled
+/// with a tick once done.
+class CheckDot extends StatelessWidget {
+  const CheckDot({
+    super.key,
     required this.done,
     required this.color,
-    required this.onPressed,
+    required this.onTap,
+    this.size = 24,
   });
 
   final bool done;
   final Color color;
-  final VoidCallback onPressed;
+  final VoidCallback onTap;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     return IconButton(
-      tooltip: done ? 'Mark as not done' : 'Mark as done',
-      onPressed: onPressed,
-      icon: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 220),
-        transitionBuilder: (child, anim) =>
-            ScaleTransition(scale: anim, child: child),
-        child: done
-            ? Icon(Icons.check_circle_rounded, key: const ValueKey(1), color: color, size: 28)
-            : Icon(
-                Icons.radio_button_unchecked_rounded,
-                key: const ValueKey(0),
-                color: color.withValues(alpha: 0.8),
-                size: 28,
-              ),
+      tooltip: done ? 'Mark not done' : 'Mark done',
+      onPressed: onTap,
+      icon: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: done ? color : Colors.transparent,
+          border: Border.all(color: color, width: 2),
+        ),
+        child: done ? Icon(Icons.check_rounded, size: size * 0.7, color: Colors.white) : null,
       ),
     );
   }

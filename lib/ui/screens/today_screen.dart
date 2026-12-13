@@ -4,14 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/theme/app_icons.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_utils.dart';
+import '../../data/models/category.dart';
 import '../../data/models/occurrence.dart';
+import '../../state/now_controller.dart';
 import '../../state/planner_controller.dart';
 import '../../state/routines_controller.dart';
 import '../../state/settings_controller.dart';
 import '../widgets/common.dart';
+import '../widgets/now_card.dart';
 import '../widgets/task_tile.dart';
 import 'apply_routine_sheet.dart';
 import 'quick_add_sheet.dart';
@@ -19,7 +20,8 @@ import 'search_screen.dart';
 import 'task_details_sheet.dart';
 import 'task_editor_screen.dart';
 
-/// The day planner: a week strip, the day's progress and its tasks.
+/// Today: what you are doing now, how each part of your life is going
+/// today, the habits to tick off and the schedule.
 class TodayScreen extends StatefulWidget {
   const TodayScreen({super.key});
 
@@ -34,8 +36,8 @@ class _TodayScreenState extends State<TodayScreen> {
   @override
   void initState() {
     super.initState();
-    // Refresh "up next" and the current-task highlight every minute.
-    _clock = Timer.periodic(const Duration(minutes: 1), (_) {
+    // Keep the "now" line and remaining times fresh.
+    _clock = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
     });
   }
@@ -50,59 +52,24 @@ class _TodayScreenState extends State<TodayScreen> {
   Widget build(BuildContext context) {
     final planner = context.watch<PlannerController>();
     final settings = context.watch<SettingsController>().value;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final day = planner.selectedDate;
     final isToday = DateUtil.isSameDay(day, DateTime.now());
-    final all = planner.instancesFor(day, categoryId: _categoryFilter);
+    final everything = planner.instancesFor(day);
+    final all = _categoryFilter == null
+        ? everything
+        : everything.where((i) => i.task.categoryId == _categoryFilter).toList();
     final visible = settings.showCompleted ? all : all.where((i) => !i.done).toList();
     final anytime = visible.where((i) => i.task.startMinutes == null).toList();
     final timed = visible.where((i) => i.task.startMinutes != null).toList();
     final overdue = isToday ? planner.overdue() : const <TaskInstance>[];
-    final progress = planner.progressFor(day);
-    final now = DateTime.now();
+    final pillars = _pillars(planner, everything);
 
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: CustomScrollView(
           slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 8, 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            settings.userName.trim().isEmpty
-                                ? DateUtil.greeting()
-                                : '${DateUtil.greeting()}, ${settings.userName.trim()}',
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                          Text(
-                            DateFormat('EEEE, d MMMM').format(day),
-                            style: theme.textTheme.headlineSmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Search',
-                      icon: const Icon(Icons.search_rounded),
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const SearchScreen()),
-                      ),
-                    ),
-                    _DayMenu(day: day),
-                  ],
-                ),
-              ),
-            ),
+            SliverToBoxAdapter(child: _Header(day: day, isToday: isToday, name: settings.userName.trim(), done: everything.where((i) => i.done).length, total: everything.length)),
             SliverToBoxAdapter(
               child: WeekStrip(
                 selected: day,
@@ -110,166 +77,538 @@ class _TodayScreenState extends State<TodayScreen> {
                 onSelected: planner.selectDate,
               ),
             ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: _ProgressCard(
-                  progress: progress,
-                  isToday: isToday,
-                  upNext: isToday ? planner.upNext() : null,
-                  use24h: settings.use24h,
-                ),
+            if (isToday)
+              const SliverPadding(
+                padding: EdgeInsets.fromLTRB(16, 10, 16, 0),
+                sliver: SliverToBoxAdapter(child: NowCard()),
               ),
-            ),
-            if (planner.categories.isNotEmpty)
+            if (pillars.length > 1)
               SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 52,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: const Text('All'),
-                          selected: _categoryFilter == null,
-                          onSelected: (_) => setState(() => _categoryFilter = null),
-                        ),
-                      ),
-                      for (final c in planner.categories)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            avatar: Icon(AppIcons.of(c.iconKey), size: 16, color: c.color),
-                            label: Text(c.name),
-                            selected: _categoryFilter == c.id,
-                            onSelected: (sel) =>
-                                setState(() => _categoryFilter = sel ? c.id : null),
-                          ),
-                        ),
-                    ],
-                  ),
+                child: _Pillars(
+                  pillars: pillars,
+                  selected: _categoryFilter,
+                  onTap: (id) => setState(() => _categoryFilter = _categoryFilter == id ? null : id),
                 ),
               ),
             if (overdue.isNotEmpty) ...[
               SliverToBoxAdapter(
                 child: SectionHeader(
-                  'Overdue · ${overdue.length}',
+                  'Left from before',
+                  count: '${overdue.length}',
                   trailing: TextButton(
                     onPressed: () async {
                       for (final i in overdue) {
                         await planner.moveOccurrence(i, DateUtil.today());
                       }
-                      if (context.mounted) showSnack(context, 'Moved to today');
                     },
-                    child: const Text('Move all to today'),
+                    child: const Text('Move to today'),
                   ),
                 ),
               ),
-              _taskList(overdue, showDate: true),
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                sliver: SliverList.separated(
+                  itemCount: overdue.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (context, i) => _Swipeable(
+                    instance: overdue[i],
+                    child: TaskTile(
+                      instance: overdue[i],
+                      showDate: true,
+                      onTap: () => TaskDetailsSheet.show(context, overdue[i]),
+                    ),
+                  ),
+                ),
+              ),
             ],
             if (all.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: EmptyState(
                   icon: Icons.wb_sunny_outlined,
-                  title: _categoryFilter == null
-                      ? 'Nothing planned for ${DateUtil.relativeLabel(day).toLowerCase()}'
-                      : 'No tasks in this category',
-                  message: 'Add a task, or apply a routine to plan the whole day at once.',
-                  action: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: () => TaskEditorScreen.open(context, date: day),
-                        icon: const Icon(Icons.add_rounded),
-                        label: const Text('Add task'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () => ApplyRoutineSheet.show(context, initialDate: day),
-                        icon: const Icon(Icons.view_agenda_outlined),
-                        label: const Text('Use a routine'),
-                      ),
-                    ],
-                  ),
+                  title: _categoryFilter == null ? 'Nothing planned' : 'Nothing in this category',
+                  action: _categoryFilter != null
+                      ? null
+                      : Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            FilledButton.icon(
+                              onPressed: () => TaskEditorScreen.open(context, date: day),
+                              icon: const Icon(Icons.add_rounded),
+                              label: const Text('Add task'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () => ApplyRoutineSheet.show(context, initialDate: day),
+                              icon: const Icon(Icons.view_agenda_outlined),
+                              label: const Text('Use a routine'),
+                            ),
+                          ],
+                        ),
                 ),
               )
             else ...[
               if (anytime.isNotEmpty) ...[
-                const SliverToBoxAdapter(child: SectionHeader('Anytime')),
-                _taskList(anytime),
-              ],
-              if (timed.isNotEmpty) ...[
-                const SliverToBoxAdapter(child: SectionHeader('Schedule')),
+                SliverToBoxAdapter(
+                  child: SectionHeader(
+                    'Anytime',
+                    count: '${anytime.where((i) => i.done).length}/${anytime.length}',
+                  ),
+                ),
                 SliverPadding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  sliver: SliverList.builder(
-                    itemCount: timed.length,
-                    itemBuilder: (context, i) {
-                      final inst = timed[i];
-                      final happeningNow = isToday &&
-                          !inst.done &&
-                          inst.start != null &&
-                          !now.isBefore(inst.start!) &&
-                          now.isBefore(inst.end!.isAfter(inst.start!)
-                              ? inst.end!
-                              : inst.start!.add(const Duration(minutes: 15)));
-                      return _TimelineRow(
-                        instance: inst,
-                        use24h: settings.use24h,
-                        isFirst: i == 0,
-                        isLast: i == timed.length - 1,
-                        happeningNow: happeningNow,
-                      );
-                    },
+                  sliver: SliverToBoxAdapter(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [for (final i in anytime) _HabitChip(instance: i)],
+                    ),
                   ),
+                ),
+              ],
+              if (timed.isNotEmpty) ...[
+                SliverToBoxAdapter(
+                  child: SectionHeader(
+                    'Schedule',
+                    count: '${timed.where((i) => i.done).length}/${timed.length}',
+                  ),
+                ),
+                SliverPadding(
+                  padding: const EdgeInsets.only(left: 8, right: 16),
+                  sliver: SliverList.list(children: _timeline(timed, isToday, settings.use24h)),
                 ),
               ],
               if (!settings.showCompleted && all.any((i) => i.done))
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
-                    child: Text(
-                      '${all.where((i) => i.done).length} completed tasks hidden',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    child: Center(
+                      child: TextButton(
+                        onPressed: () => context.read<SettingsController>().update((s) => s.copyWith(showCompleted: true)),
+                        child: Text('Show ${all.where((i) => i.done).length} done'),
+                      ),
                     ),
                   ),
                 ),
             ],
-            const SliverToBoxAdapter(child: SizedBox(height: 110)),
+            const SliverToBoxAdapter(child: SizedBox(height: 120)),
           ],
         ),
       ),
       floatingActionButton: GestureDetector(
         onLongPress: () => TaskEditorScreen.open(context, date: day),
-        child: FloatingActionButton.extended(
+        child: FloatingActionButton(
           heroTag: 'today-fab',
+          tooltip: 'Add task',
           onPressed: () => QuickAddSheet.show(context, day),
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('Add task'),
+          child: const Icon(Icons.add_rounded, size: 30),
         ),
       ),
     );
   }
 
-  Widget _taskList(List<TaskInstance> list, {bool showDate = false}) {
-    return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      sliver: SliverList.separated(
-        itemCount: list.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 8),
-        itemBuilder: (context, i) => _Swipeable(
-          instance: list[i],
-          child: TaskTile(
-            instance: list[i],
-            showDate: showDate,
-            onTap: () => TaskDetailsSheet.show(context, list[i]),
+  /// Timeline rows with a "now" marker between past and upcoming tasks.
+  List<Widget> _timeline(List<TaskInstance> timed, bool isToday, bool use24h) {
+    final now = DateTime.now();
+    final rows = <Widget>[];
+    var markerPlaced = !isToday;
+    for (var i = 0; i < timed.length; i++) {
+      final inst = timed[i];
+      if (!markerPlaced && inst.start!.isAfter(now)) {
+        rows.add(_NowLine(use24h: use24h, first: i == 0));
+        markerPlaced = true;
+      }
+      rows.add(_TimelineRow(
+        instance: inst,
+        use24h: use24h,
+        isFirst: rows.isEmpty,
+        isLast: i == timed.length - 1 && markerPlaced,
+        isToday: isToday,
+      ));
+    }
+    if (!markerPlaced) rows.add(_NowLine(use24h: use24h, first: false, last: true));
+    return rows;
+  }
+
+  List<_Pillar> _pillars(PlannerController planner, List<TaskInstance> all) {
+    final map = <String, _Pillar>{};
+    for (final i in all) {
+      final c = planner.categoryById(i.task.categoryId);
+      if (c == null) continue;
+      final p = map.putIfAbsent(c.id, () => _Pillar(c));
+      p.total++;
+      if (i.done) p.done++;
+    }
+    final list = map.values.toList()
+      ..sort((a, b) => a.category.sortOrder.compareTo(b.category.sortOrder));
+    return list;
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.day,
+    required this.isToday,
+    required this.name,
+    required this.done,
+    required this.total,
+  });
+
+  final DateTime day;
+  final bool isToday;
+  final String name;
+  final int done;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final planner = context.read<PlannerController>();
+    final greeting = DateUtil.greeting();
+    final big = isToday ? (name.isEmpty ? greeting : '$greeting, $name') : DateFormat('EEEE').format(day);
+    final date = isToday
+        ? DateFormat('EEEE, d MMMM').format(day)
+        : '${DateFormat('d MMMM').format(day)} · ${DateUtil.relativeLabel(day)}';
+    final small = total == 0 ? date : '$date  ·  $done of $total done';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 6, 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(small, style: theme.textTheme.labelLarge?.copyWith(color: scheme.onSurfaceVariant)),
+                const SizedBox(height: 2),
+                Text(big, style: theme.textTheme.headlineMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
+              ],
+            ),
+          ),
+          if (!isToday)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: TextButton(
+                onPressed: () => planner.selectDate(DateTime.now()),
+                child: const Text('Today'),
+              ),
+            ),
+          IconButton(
+            tooltip: 'Search',
+            icon: const Icon(Icons.search_rounded),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const SearchScreen()),
+            ),
+          ),
+          _DayMenu(day: day),
+        ],
+      ),
+    );
+  }
+}
+
+class _Pillar {
+  _Pillar(this.category);
+  final TaskCategory category;
+  int done = 0;
+  int total = 0;
+}
+
+/// Today's progress in each area of life (one per category).
+class _Pillars extends StatelessWidget {
+  const _Pillars({required this.pillars, required this.selected, required this.onTap});
+
+  final List<_Pillar> pillars;
+  final String? selected;
+  final ValueChanged<String> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return SizedBox(
+      height: 92,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+        itemCount: pillars.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 10),
+        itemBuilder: (context, i) {
+          final p = pillars[i];
+          final isSel = selected == p.category.id;
+          final faded = selected != null && !isSel;
+          return AnimatedOpacity(
+            duration: const Duration(milliseconds: 160),
+            opacity: faded ? 0.45 : 1,
+            child: SoftCard(
+              radius: 18,
+              padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
+              color: isSel ? p.category.color.withValues(alpha: 0.14) : null,
+              onTap: () => onTap(p.category.id),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ProgressRing(
+                    value: p.total == 0 ? 0 : p.done / p.total,
+                    size: 38,
+                    stroke: 5,
+                    color: p.category.color,
+                    trackColor: p.category.color.withValues(alpha: 0.16),
+                    child: Text('${p.done}', style: theme.textTheme.labelMedium),
+                  ),
+                  const SizedBox(width: 10),
+                  Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(p.category.name, style: theme.textTheme.titleSmall),
+                      Text('of ${p.total}', style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// An anytime task as a tappable pill. Tap ticks it; long press opens it.
+class _HabitChip extends StatelessWidget {
+  const _HabitChip({required this.instance});
+  final TaskInstance instance;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final planner = context.read<PlannerController>();
+    final now = context.watch<NowController>();
+    final category = planner.categoryById(instance.task.categoryId);
+    final color = category?.color ?? scheme.primary;
+    final done = instance.done;
+    final running = now.isCurrent(instance);
+    final hasMore = instance.task.subtasks.isNotEmpty ||
+        (instance.task.durationMinutes ?? 0) > 0 ||
+        instance.task.notes.isNotEmpty;
+    return Semantics(
+      button: true,
+      label: '${instance.task.title}, ${done ? 'done' : 'not done'}',
+      child: Material(
+        color: done
+            ? color.withValues(alpha: scheme.brightness == Brightness.dark ? 0.22 : 0.12)
+            : scheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: running ? scheme.primary : (done ? Colors.transparent : scheme.outlineVariant),
+            width: running ? 2 : 1.2,
           ),
         ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: hasMore
+              ? () => TaskDetailsSheet.show(context, instance)
+              : () => planner.toggleDone(instance),
+          onLongPress: () => TaskDetailsSheet.show(context, instance),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 2, 14, 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CheckDot(done: done, color: color, size: 20, onTap: () => planner.toggleDone(instance)),
+                Flexible(
+                  child: Text(
+                    instance.task.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: done ? scheme.onSurfaceVariant : scheme.onSurface,
+                    ),
+                  ),
+                ),
+                if (instance.task.subtasks.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  Text(
+                    '${planner.subtasksDoneOn(instance.task, instance.date)}/${instance.task.subtasks.length}',
+                    style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TimelineRow extends StatelessWidget {
+  const _TimelineRow({
+    required this.instance,
+    required this.use24h,
+    required this.isFirst,
+    required this.isLast,
+    required this.isToday,
+  });
+
+  final TaskInstance instance;
+  final bool use24h;
+  final bool isFirst;
+  final bool isLast;
+  final bool isToday;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final planner = context.read<PlannerController>();
+    final now = context.watch<NowController>();
+    final task = instance.task;
+    final category = planner.categoryById(task.categoryId);
+    final color = category?.color ?? scheme.primary;
+    final running = now.isCurrent(instance);
+    final done = instance.done;
+    final time = DateUtil.formatMinutes(task.startMinutes!, use24h: use24h).split(' ');
+
+    return _Swipeable(
+      instance: instance,
+      child: Material(
+        color: running ? scheme.primaryContainer : Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => TaskDetailsSheet.show(context, instance),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 50,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: Column(
+                      children: [
+                        Text(
+                          time.first,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: done ? scheme.onSurfaceVariant : scheme.onSurface,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        if (time.length > 1)
+                          Text(time[1], style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+                      ],
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 44,
+                  child: Stack(
+                    alignment: Alignment.topCenter,
+                    children: [
+                      Positioned.fill(
+                        child: Center(
+                          child: Container(width: 2, color: scheme.outlineVariant),
+                        ),
+                      ),
+                      if (isFirst)
+                        Positioned(top: 0, height: 24, left: 0, right: 0, child: Container(color: running ? scheme.primaryContainer : scheme.surfaceContainerLow)),
+                      if (isLast)
+                        Positioned(top: 30, bottom: 0, left: 0, right: 0, child: Container(color: running ? scheme.primaryContainer : scheme.surfaceContainerLow)),
+                      CheckDot(done: done, color: color, onTap: () => planner.toggleDone(instance)),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 12, 0, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          task.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontSize: 15.5,
+                            color: done ? scheme.onSurfaceVariant : null,
+                            decoration: done ? TextDecoration.lineThrough : null,
+                            decorationColor: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        TaskMeta(instance: instance, use24h: use24h),
+                      ],
+                    ),
+                  ),
+                ),
+                if (isToday && !done)
+                  running
+                      ? Padding(
+                          padding: const EdgeInsets.only(right: 12, top: 14),
+                          child: Text('Now', style: theme.textTheme.labelMedium?.copyWith(color: scheme.onPrimaryContainer)),
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Align(
+                            alignment: Alignment.topCenter,
+                            child: IconButton(
+                              tooltip: 'Start',
+                              onPressed: () => now.start(instance: instance),
+                              icon: Icon(Icons.play_circle_outline_rounded, color: scheme.onSurfaceVariant),
+                            ),
+                          ),
+                        ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The current time, between the tasks before and after it.
+class _NowLine extends StatelessWidget {
+  const _NowLine({required this.use24h, required this.first, this.last = false});
+  final bool use24h;
+  final bool first;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final label = DateUtil.formatMinutes(DateUtil.minutesOf(DateTime.now()), use24h: use24h).split(' ').first;
+    return SizedBox(
+      height: 22,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 50,
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelSmall?.copyWith(color: scheme.primary),
+            ),
+          ),
+          SizedBox(
+            width: 44,
+            child: Center(
+              child: Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(color: scheme.primary, shape: BoxShape.circle),
+              ),
+            ),
+          ),
+          Expanded(child: Container(height: 2, color: scheme.primary.withValues(alpha: 0.6))),
+        ],
       ),
     );
   }
@@ -309,7 +648,7 @@ class _Swipeable extends StatelessWidget {
           );
           await planner.moveOccurrence(instance, target);
           if (context.mounted) {
-            showSnack(context, '"${instance.task.title}" moved to ${DateUtil.relativeLabel(target)}');
+            showSnack(context, '${instance.task.title} moved to ${DateUtil.relativeLabel(target).toLowerCase()}');
           }
         }
         return false;
@@ -320,10 +659,7 @@ class _Swipeable extends StatelessWidget {
 
   Widget _swipeBg(Color color, IconData icon, String label, Alignment align) {
     return Container(
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(18),
-      ),
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(20)),
       alignment: align,
       padding: const EdgeInsets.symmetric(horizontal: 22),
       child: Row(
@@ -338,200 +674,7 @@ class _Swipeable extends StatelessWidget {
   }
 }
 
-class _TimelineRow extends StatelessWidget {
-  const _TimelineRow({
-    required this.instance,
-    required this.use24h,
-    required this.isFirst,
-    required this.isLast,
-    required this.happeningNow,
-  });
-
-  final TaskInstance instance;
-  final bool use24h;
-  final bool isFirst;
-  final bool isLast;
-  final bool happeningNow;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final start = instance.task.startMinutes!;
-    final label = DateUtil.formatMinutes(start, use24h: use24h);
-    final parts = label.split(' ');
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: 52,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: Column(
-                children: [
-                  Text(
-                    parts.first,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: happeningNow ? scheme.primary : scheme.onSurface,
-                    ),
-                  ),
-                  if (parts.length > 1)
-                    Text(
-                      parts[1],
-                      style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          SizedBox(
-            width: 18,
-            child: Column(
-              children: [
-                Container(
-                  width: 2,
-                  height: 20,
-                  color: isFirst ? Colors.transparent : scheme.outlineVariant,
-                ),
-                Container(
-                  width: 12,
-                  height: 12,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: instance.done || happeningNow ? scheme.primary : scheme.surface,
-                    border: Border.all(color: scheme.primary, width: 2),
-                  ),
-                ),
-                Expanded(
-                  child: Container(
-                    width: 2,
-                    color: isLast ? Colors.transparent : scheme.outlineVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: _Swipeable(
-                instance: instance,
-                child: TaskTile(
-                  instance: instance,
-                  highlight: happeningNow,
-                  onTap: () => TaskDetailsSheet.show(context, instance),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ProgressCard extends StatelessWidget {
-  const _ProgressCard({
-    required this.progress,
-    required this.isToday,
-    required this.upNext,
-    required this.use24h,
-  });
-
-  final DayProgress progress;
-  final bool isToday;
-  final TaskInstance? upNext;
-  final bool use24h;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final pct = (progress.ratio * 100).round();
-    final String headline;
-    if (progress.total == 0) {
-      headline = 'A fresh, open day';
-    } else if (progress.complete) {
-      headline = 'All done. Great work!';
-    } else {
-      headline = '${progress.total - progress.done} of ${progress.total} tasks left';
-    }
-    String sub;
-    if (upNext != null) {
-      final t = DateUtil.formatMinutes(upNext!.task.startMinutes!, use24h: use24h);
-      sub = 'Up next: ${upNext!.task.title} at $t';
-    } else if (progress.total == 0) {
-      sub = 'Plan something, or enjoy the free time.';
-    } else if (progress.complete) {
-      sub = 'Everything on the list is checked off.';
-    } else {
-      sub = isToday ? 'Nothing else scheduled with a time today.' : 'Keep going, you have got this.';
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: AppTheme.heroGradient(scheme),
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: scheme.primary.withValues(alpha: 0.25),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          ProgressRing(
-            value: progress.ratio,
-            size: 70,
-            stroke: 8,
-            color: Colors.white,
-            trackColor: Colors.white.withValues(alpha: 0.25),
-            child: Text(
-              '$pct%',
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-                fontSize: 16,
-              ),
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  headline,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  sub,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.9),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A swipeable week of days. Dots show days that have tasks.
+/// A week of days to pick from. Swipe for other weeks.
 class WeekStrip extends StatefulWidget {
   const WeekStrip({
     super.key,
@@ -565,17 +708,12 @@ class _WeekStripState extends State<WeekStrip> {
     if (old.firstWeekday != widget.firstWeekday) {
       _anchor = DateUtil.startOfWeek(DateUtil.today(), firstWeekday: widget.firstWeekday);
     }
-    if (DateUtil.isSameDay(old.selected, widget.selected) &&
-        old.firstWeekday == widget.firstWeekday) {
+    if (DateUtil.isSameDay(old.selected, widget.selected) && old.firstWeekday == widget.firstWeekday) {
       return;
     }
     final target = _pageFor(widget.selected);
     if (_pages.hasClients && _pages.page?.round() != target) {
-      _pages.animateToPage(
-        target,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOutCubic,
-      );
+      _pages.animateToPage(target, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
     }
   }
 
@@ -597,13 +735,13 @@ class _WeekStripState extends State<WeekStrip> {
     final scheme = theme.colorScheme;
     final today = DateUtil.today();
     return SizedBox(
-      height: 86,
+      height: 78,
       child: PageView.builder(
         controller: _pages,
         itemBuilder: (context, page) {
           final start = DateUtil.addDays(_anchor, (page - _centerPage) * 7);
           return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(
               children: [
                 for (var i = 0; i < 7; i++)
@@ -614,60 +752,57 @@ class _WeekStripState extends State<WeekStrip> {
                         final selected = DateUtil.isSameDay(d, widget.selected);
                         final isToday = DateUtil.isSameDay(d, today);
                         final progress = planner.progressFor(d);
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
-                          child: Material(
-                            color: selected ? scheme.primary : scheme.surface,
-                            borderRadius: BorderRadius.circular(16),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(16),
-                              onTap: () => widget.onSelected(d),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: selected
-                                        ? scheme.primary
-                                        : (isToday ? scheme.primary.withValues(alpha: 0.6) : scheme.outlineVariant),
+                        return Semantics(
+                          button: true,
+                          selected: selected,
+                          label: DateFormat('EEEE d MMMM').format(d),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: () => widget.onSelected(d),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  DateUtil.weekdayLetter(d.weekday),
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: isToday ? scheme.primary : scheme.onSurfaceVariant,
                                   ),
                                 ),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Text(
-                                      DateUtil.weekdayShort(d.weekday),
-                                      style: theme.textTheme.labelSmall?.copyWith(
-                                        color: selected ? Colors.white70 : scheme.onSurfaceVariant,
-                                      ),
+                                const SizedBox(height: 6),
+                                AnimatedContainer(
+                                  duration: const Duration(milliseconds: 180),
+                                  width: 38,
+                                  height: 38,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: selected ? scheme.onSurface : Colors.transparent,
+                                    border: isToday && !selected
+                                        ? Border.all(color: scheme.primary, width: 1.6)
+                                        : null,
+                                  ),
+                                  child: Text(
+                                    '${d.day}',
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      color: selected ? scheme.surface : (isToday ? scheme.primary : scheme.onSurface),
                                     ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '${d.day}',
-                                      style: theme.textTheme.titleMedium?.copyWith(
-                                        fontWeight: FontWeight.w800,
-                                        color: selected
-                                            ? Colors.white
-                                            : (isToday ? scheme.primary : scheme.onSurface),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Container(
-                                      width: 6,
-                                      height: 6,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: progress.total == 0
-                                            ? Colors.transparent
-                                            : selected
-                                            ? Colors.white
-                                            : (progress.complete
-                                                  ? const Color(0xFF2EAD6B)
-                                                  : scheme.primary),
-                                      ),
-                                    ),
-                                  ],
+                                  ),
                                 ),
-                              ),
+                                const SizedBox(height: 5),
+                                Container(
+                                  width: 5,
+                                  height: 5,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: progress.total == 0
+                                        ? Colors.transparent
+                                        : progress.complete
+                                        ? const Color(0xFF2EAD6B)
+                                        : scheme.outline,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         );
@@ -693,11 +828,9 @@ class _DayMenu extends StatelessWidget {
     final settings = context.read<SettingsController>();
     return PopupMenuButton<String>(
       tooltip: 'Day options',
-      icon: const Icon(Icons.more_vert_rounded),
+      icon: const Icon(Icons.more_horiz_rounded),
       onSelected: (value) async {
         switch (value) {
-          case 'today':
-            planner.selectDate(DateTime.now());
           case 'routine':
             await ApplyRoutineSheet.show(context, initialDate: day);
           case 'copy':
@@ -709,28 +842,22 @@ class _DayMenu extends StatelessWidget {
                 context,
                 n == 0
                     ? 'No one-off tasks to copy'
-                    : 'Copied $n task${n == 1 ? '' : 's'} to ${DateUtil.relativeLabel(target)}',
+                    : 'Copied $n to ${DateUtil.relativeLabel(target).toLowerCase()}',
               );
             }
           case 'save':
             await _saveAsRoutine(context, planner);
           case 'completed':
-            await settings.update(
-              (s) => s.copyWith(showCompleted: !s.showCompleted),
-            );
+            await settings.update((s) => s.copyWith(showCompleted: !s.showCompleted));
         }
       },
       itemBuilder: (context) => [
-        if (!DateUtil.isSameDay(day, DateTime.now()))
-          const PopupMenuItem(value: 'today', child: Text('Go to today')),
         const PopupMenuItem(value: 'routine', child: Text('Apply a routine')),
-        const PopupMenuItem(value: 'copy', child: Text('Copy this day to...')),
+        const PopupMenuItem(value: 'copy', child: Text('Copy day to...')),
         const PopupMenuItem(value: 'save', child: Text('Save day as routine')),
         PopupMenuItem(
           value: 'completed',
-          child: Text(
-            settings.value.showCompleted ? 'Hide completed' : 'Show completed',
-          ),
+          child: Text(settings.value.showCompleted ? 'Hide done' : 'Show done'),
         ),
       ],
     );
@@ -739,12 +866,10 @@ class _DayMenu extends StatelessWidget {
   Future<void> _saveAsRoutine(BuildContext context, PlannerController planner) async {
     final tasks = planner.instancesFor(day).map((i) => i.task).toList();
     if (tasks.isEmpty) {
-      showSnack(context, 'There are no tasks on this day to save');
+      showSnack(context, 'Nothing on this day to save');
       return;
     }
-    final controller = TextEditingController(
-      text: '${DateFormat('EEEE').format(day)} routine',
-    );
+    final controller = TextEditingController(text: DateFormat('EEEE').format(day));
     final name = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -752,7 +877,7 @@ class _DayMenu extends StatelessWidget {
         content: TextField(
           controller: controller,
           autofocus: true,
-          decoration: const InputDecoration(labelText: 'Routine name'),
+          decoration: const InputDecoration(hintText: 'Name'),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
@@ -766,6 +891,6 @@ class _DayMenu extends StatelessWidget {
     controller.dispose();
     if (name == null || name.isEmpty || !context.mounted) return;
     await context.read<RoutinesController>().createFromTasks(name, tasks);
-    if (context.mounted) showSnack(context, 'Routine "$name" saved');
+    if (context.mounted) showSnack(context, 'Saved $name');
   }
 }

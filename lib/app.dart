@@ -20,6 +20,7 @@ import 'state/routines_controller.dart';
 import 'state/settings_controller.dart';
 import 'ui/home_shell.dart';
 import 'ui/screens/alarm_screen.dart';
+import 'ui/screens/now_sheet.dart';
 import 'ui/screens/onboarding_screen.dart';
 import 'ui/screens/task_details_sheet.dart';
 
@@ -140,7 +141,16 @@ class _PalNoteAppState extends State<PalNoteApp> with WidgetsBindingObserver {
   Future<void> _openReminder(ReminderPayload payload) async {
     final planner = context.read<PlannerController>();
     final shell = context.read<ShellNavigation>();
+    final now = context.read<NowController>();
     if (!planner.loaded) await planner.load();
+    if (payload.checkIn) {
+      await now.load();
+      planner.selectDate(DateUtil.today());
+      shell.go(ShellTab.today);
+      final ctx = _navigatorKey.currentContext;
+      if (ctx != null && ctx.mounted) await NowSheet.show(ctx);
+      return;
+    }
     final task = planner.taskById(payload.taskId);
     final nav = _navigatorKey.currentState;
     if (task == null || nav == null) return;

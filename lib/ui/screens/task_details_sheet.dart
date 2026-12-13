@@ -9,6 +9,7 @@ import '../../data/models/task_item.dart';
 import '../../services/calendar_links.dart';
 import '../../services/ics_codec.dart';
 import '../../services/share_helper.dart';
+import '../../state/now_controller.dart';
 import '../../state/planner_controller.dart';
 import '../../state/settings_controller.dart';
 import '../widgets/common.dart';
@@ -45,6 +46,10 @@ class TaskDetailsSheet extends StatelessWidget {
     final done = planner.isDone(task.id, DateUtil.key(date));
     final instance = TaskInstance(task: task, date: date, done: done);
     final category = planner.categoryById(task.categoryId);
+    final now = context.watch<NowController>();
+    final logged = now.logged(task.id, DateUtil.key(date));
+    final running = now.isCurrent(instance);
+    final canStart = !done && DateUtil.isSameDay(date, DateUtil.today());
 
     final timeText = task.startMinutes == null
         ? 'Anytime'
@@ -105,6 +110,12 @@ class TaskDetailsSheet extends StatelessWidget {
                 ),
               if (task.repeats)
                 _Pill(icon: Icons.repeat_rounded, text: task.recurrence.describe(task.date)),
+              if (logged.inMinutes > 0)
+                _Pill(
+                  icon: Icons.timelapse_rounded,
+                  text: '${DateUtil.formatDuration(logged.inMinutes)} logged',
+                  color: scheme.primary,
+                ),
               if (task.hasReminder)
                 _Pill(
                   icon: task.alarmStyle == AlarmStyle.alarm
@@ -138,10 +149,33 @@ class TaskDetailsSheet extends StatelessWidget {
               }),
           ],
           const SizedBox(height: 18),
-          FilledButton.icon(
-            onPressed: () => planner.toggleDone(instance),
-            icon: Icon(done ? Icons.undo_rounded : Icons.check_rounded),
-            label: Text(done ? 'Mark as not done' : 'Mark as done'),
+          Row(
+            children: [
+              if (canStart) ...[
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: () async {
+                      if (running) {
+                        await now.stop();
+                      } else {
+                        await now.start(instance: instance);
+                        if (context.mounted) Navigator.pop(context);
+                      }
+                    },
+                    icon: Icon(running ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                    label: Text(running ? 'Stop' : 'Start now'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () => planner.toggleDone(instance),
+                  icon: Icon(done ? Icons.undo_rounded : Icons.check_rounded),
+                  label: Text(done ? 'Not done' : 'Done'),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           Row(
@@ -187,7 +221,6 @@ class TaskDetailsSheet extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.event_busy_rounded),
               title: const Text('Skip this day'),
-              subtitle: const Text('Hide only this occurrence'),
               onTap: () async {
                 await planner.skipOccurrence(task, date);
                 if (context.mounted) {
@@ -215,7 +248,6 @@ class TaskDetailsSheet extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.calendar_month_rounded),
             title: const Text('Add to Google Calendar'),
-            subtitle: const Text('Opens Google Calendar with this event filled in'),
             onTap: () async {
               final ok = await ShareHelper.openUrl(
                 CalendarLinks.googleCalendar(task, onDate: task.repeats ? task.date : date),
