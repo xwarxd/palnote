@@ -24,20 +24,26 @@ class TaskRepository {
     return rows.isEmpty ? null : TaskItem.fromRow(rows.first);
   }
 
-  Future<void> upsert(TaskItem task) => _db.insert(
-    'tasks',
-    task.toRow(),
-    conflictAlgorithm: ConflictAlgorithm.replace,
-  );
+  // Tasks are never written with INSERT OR REPLACE: that deletes the old
+  // row first, and the foreign keys then delete the task's per-day history.
+  // Insert-if-new plus update works on every SQLite version Android ships.
+
+  Future<void> upsert(TaskItem task) async {
+    final batch = _db.batch();
+    _upsertInto(batch, task);
+    await batch.commit(noResult: true);
+  }
+
+  static void _upsertInto(Batch batch, TaskItem t) {
+    final row = t.toRow();
+    batch.insert('tasks', row, conflictAlgorithm: ConflictAlgorithm.ignore);
+    batch.update('tasks', row, where: 'id = ?', whereArgs: [t.id]);
+  }
 
   Future<void> upsertAll(Iterable<TaskItem> tasks) async {
     final batch = _db.batch();
     for (final t in tasks) {
-      batch.insert(
-        'tasks',
-        t.toRow(),
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      _upsertInto(batch, t);
     }
     await batch.commit(noResult: true);
   }
@@ -45,6 +51,7 @@ class TaskRepository {
   Future<void> delete(String id) async {
     await _db.transaction((txn) async {
       await txn.delete('occurrences', where: 'task_id = ?', whereArgs: [id]);
+      await txn.delete('subtask_checks', where: 'task_id = ?', whereArgs: [id]);
       await txn.delete('tasks', where: 'id = ?', whereArgs: [id]);
     });
   }
@@ -77,6 +84,41 @@ class TaskRepository {
     where: 'task_id = ? AND date = ?',
     whereArgs: [taskId, dateKey],
   );
+
+  Future<List<SubtaskChecks>> subtaskChecks() async {
+    final rows = await _db.query('subtask_checks');
+    return rows.map(SubtaskChecks.fromRow).toList();
+  }
+
+  /// Saves one day's ticks; an empty set removes the record.
+  Future<void> setSubtaskChecks(SubtaskChecks checks) async {
+    if (checks.checked.isEmpty) {
+      await _db.delete(
+        'subtask_checks',
+        where: 'task_id = ? AND date = ?',
+        whereArgs: [checks.taskId, checks.dateKey],
+      );
+      return;
+    }
+    await _db.insert(
+      'subtask_checks',
+      checks.toRow(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> setAllSubtaskChecks(Iterable<SubtaskChecks> list) async {
+    final batch = _db.batch();
+    for (final c in list) {
+      if (c.checked.isEmpty) continue;
+      batch.insert(
+        'subtask_checks',
+        c.toRow(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await batch.commit(noResult: true);
+  }
 }
 
 class CategoryRepository {

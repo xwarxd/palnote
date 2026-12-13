@@ -9,7 +9,7 @@ class AppDatabase {
 
   final Database db;
 
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
   static const String fileName = 'palnote.db';
 
   /// Opens (and creates if needed) the database.
@@ -32,6 +32,9 @@ class AppDatabase {
         onCreate: (db, version) async {
           await _createSchema(db);
           await _seed(db);
+        },
+        onUpgrade: (db, from, to) async {
+          if (from < 2) await _createSubtaskChecks(db);
         },
       ),
     );
@@ -113,7 +116,17 @@ class AppDatabase {
         updated_at INTEGER NOT NULL
       )''');
     await batch.commit(noResult: true);
+    await _createSubtaskChecks(db);
   }
+
+  /// Version 2: which subtasks of a repeating task are ticked on each day.
+  static Future<void> _createSubtaskChecks(Database db) => db.execute('''
+      CREATE TABLE IF NOT EXISTS subtask_checks (
+        task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        date TEXT NOT NULL,
+        checked TEXT NOT NULL,
+        PRIMARY KEY (task_id, date)
+      )''');
 
   static Future<void> _seed(Database db) async {
     final batch = db.batch();
@@ -126,6 +139,7 @@ class AppDatabase {
   /// Removes every record (used by "Erase all data" and replace-imports).
   Future<void> clearAll() async {
     await db.transaction((txn) async {
+      await txn.delete('subtask_checks');
       await txn.delete('occurrences');
       await txn.delete('tasks');
       await txn.delete('notes');

@@ -9,6 +9,7 @@ class Recurrence {
     this.type = RepeatType.none,
     this.weekdays = const {},
     this.endDate,
+    this.interval = 1,
   });
 
   const Recurrence.none() : this();
@@ -27,7 +28,17 @@ class Recurrence {
   /// Last day (inclusive) an occurrence may fall on, if any.
   final DateTime? endDate;
 
+  /// Repeat every [interval] days (daily) or weeks (weekly). Monthly and
+  /// yearly repeats always use 1.
+  final int interval;
+
   bool get repeats => type != RepeatType.none;
+
+  /// The interval that applies to this type, never below 1.
+  int get step =>
+      (type == RepeatType.daily || type == RepeatType.weekly) && interval > 1
+          ? interval
+          : 1;
 
   /// Whether a task starting on [start] has an occurrence on [day].
   bool occursOn(DateTime start, DateTime day) {
@@ -41,10 +52,18 @@ class Recurrence {
       case RepeatType.none:
         return DateUtil.isSameDay(s, d);
       case RepeatType.daily:
-        return true;
+        return DateUtil.daysBetween(s, d) % step == 0;
       case RepeatType.weekly:
         final days = effectiveWeekdays(s);
-        return days.contains(d.weekday);
+        if (!days.contains(d.weekday)) return false;
+        if (step == 1) return true;
+        // Weeks run Monday to Sunday; the start date's week is week 0.
+        final weeks = DateUtil.daysBetween(
+              DateUtil.startOfWeek(s),
+              DateUtil.startOfWeek(d),
+            ) ~/
+            7;
+        return weeks % step == 0;
       case RepeatType.monthly:
         return d.day == _clampDay(s.day, d.year, d.month);
       case RepeatType.yearly:
@@ -83,13 +102,24 @@ class Recurrence {
       case RepeatType.none:
         return 'Does not repeat';
       case RepeatType.daily:
+        if (step == 2) return 'Every other day$end';
+        if (step > 2) return 'Every $step days$end';
         return 'Every day$end';
       case RepeatType.weekly:
         final days = effectiveWeekdays(start).toList()..sort();
-        if (days.length == 7) return 'Every day$end';
-        if (_sameSet(days, [1, 2, 3, 4, 5])) return 'Every weekday$end';
-        if (_sameSet(days, [6, 7])) return 'Every weekend$end';
-        return 'Every ${days.map(DateUtil.weekdayShort).join(', ')}$end';
+        final String which;
+        if (days.length == 7) {
+          which = 'day';
+        } else if (_sameSet(days, [1, 2, 3, 4, 5])) {
+          which = 'weekday';
+        } else if (_sameSet(days, [6, 7])) {
+          which = 'weekend';
+        } else {
+          which = days.map(DateUtil.weekdayShort).join(', ');
+        }
+        if (step == 1) return 'Every $which$end';
+        final weeks = step == 2 ? 'Every other week' : 'Every $step weeks';
+        return '$weeks on ${days.length == 7 ? 'every day' : which}$end';
       case RepeatType.monthly:
         return 'Every month on day ${start.day}$end';
       case RepeatType.yearly:
@@ -105,16 +135,19 @@ class Recurrence {
     Set<int>? weekdays,
     DateTime? endDate,
     bool clearEndDate = false,
+    int? interval,
   }) => Recurrence(
     type: type ?? this.type,
     weekdays: weekdays ?? this.weekdays,
     endDate: clearEndDate ? null : (endDate ?? this.endDate),
+    interval: interval ?? this.interval,
   );
 
   Map<String, Object?> toJson() => {
     'type': type.name,
     'weekdays': (weekdays.toList()..sort()),
     'endDate': endDate == null ? null : DateUtil.key(endDate!),
+    if (step > 1) 'interval': step,
   };
 
   factory Recurrence.fromJson(Map<String, Object?>? json) {
@@ -132,6 +165,7 @@ class Recurrence {
       endDate: json['endDate'] == null
           ? null
           : DateUtil.parseKey(json['endDate'] as String),
+      interval: ((json['interval'] as num?)?.toInt() ?? 1).clamp(1, 365),
     );
   }
 
@@ -141,9 +175,10 @@ class Recurrence {
       other.type == type &&
       other.weekdays.length == weekdays.length &&
       other.weekdays.containsAll(weekdays) &&
-      other.endDate == endDate;
+      other.endDate == endDate &&
+      other.step == step;
 
   @override
   int get hashCode =>
-      Object.hash(type, Object.hashAllUnordered(weekdays), endDate);
+      Object.hash(type, Object.hashAllUnordered(weekdays), endDate, step);
 }

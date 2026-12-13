@@ -11,8 +11,22 @@ void main() {
   bool none(String _) => false;
 
   test('no reminder planned without a time or when disabled', () {
-    expect(ReminderPlanner.plan(makeTask(start: null, reminder: true), now: now, isHandled: none), isEmpty);
-    expect(ReminderPlanner.plan(makeTask(start: 600, reminder: false), now: now, isHandled: none), isEmpty);
+    expect(
+      ReminderPlanner.plan(
+        makeTask(start: null, reminder: true),
+        now: now,
+        isHandled: none,
+      ),
+      isEmpty,
+    );
+    expect(
+      ReminderPlanner.plan(
+        makeTask(start: 600, reminder: false),
+        now: now,
+        isHandled: none,
+      ),
+      isEmpty,
+    );
   });
 
   test('one-off: schedules future reminders with the offset', () {
@@ -29,7 +43,10 @@ void main() {
     final past = makeTask(start: 7 * 60, reminder: true);
     expect(ReminderPlanner.plan(past, now: now, isHandled: none), isEmpty);
     final done = makeTask(start: 10 * 60, reminder: true);
-    expect(ReminderPlanner.plan(done, now: now, isHandled: (_) => true), isEmpty);
+    expect(
+      ReminderPlanner.plan(done, now: now, isHandled: (_) => true),
+      isEmpty,
+    );
   });
 
   test('daily: repeating reminder starting at the next open occurrence', () {
@@ -44,11 +61,19 @@ void main() {
     expect(plan.single.repeat, ReminderRepeat.daily);
 
     // Today is done, so the first ring moves to tomorrow.
-    plan = ReminderPlanner.plan(t, now: now, isHandled: (k) => k == '2026-12-14');
+    plan = ReminderPlanner.plan(
+      t,
+      now: now,
+      isHandled: (k) => k == '2026-12-14',
+    );
     expect(plan.single.fireAt, DateTime(2026, 12, 15, 9));
 
     // After today's time has passed, it starts tomorrow too.
-    plan = ReminderPlanner.plan(t, now: DateTime(2026, 12, 14, 10), isHandled: none);
+    plan = ReminderPlanner.plan(
+      t,
+      now: DateTime(2026, 12, 14, 10),
+      isHandled: none,
+    );
     expect(plan.single.fireAt, DateTime(2026, 12, 15, 9));
   });
 
@@ -57,7 +82,10 @@ void main() {
       id: 'w',
       start: 18 * 60,
       reminder: true,
-      recurrence: const Recurrence(type: RepeatType.weekly, weekdays: {1, 3, 5}),
+      recurrence: const Recurrence(
+        type: RepeatType.weekly,
+        weekdays: {1, 3, 5},
+      ),
       date: DateTime(2026, 12, 1),
     );
     final plan = ReminderPlanner.plan(t, now: now, isHandled: none);
@@ -114,10 +142,17 @@ void main() {
     final t = makeTask(
       start: 9 * 60,
       reminder: true,
-      recurrence: Recurrence(type: RepeatType.daily, endDate: DateTime(2026, 12, 18)),
+      recurrence: Recurrence(
+        type: RepeatType.daily,
+        endDate: DateTime(2026, 12, 18),
+      ),
       date: DateTime(2026, 12, 1),
     );
-    final plan = ReminderPlanner.plan(t, now: now, isHandled: (k) => k == '2026-12-16');
+    final plan = ReminderPlanner.plan(
+      t,
+      now: now,
+      isHandled: (k) => k == '2026-12-16',
+    );
     expect(plan.map((p) => DateUtil.key(p.fireAt)).toList(), [
       '2026-12-14',
       '2026-12-15',
@@ -138,7 +173,11 @@ void main() {
 
   group('ReminderPayload', () {
     test('round trip', () {
-      const p = ReminderPayload(taskId: 't1', dateKey: '2026-12-14', offsetMinutes: 10);
+      const p = ReminderPayload(
+        taskId: 't1',
+        dateKey: '2026-12-14',
+        offsetMinutes: 10,
+      );
       final back = ReminderPayload.decode(p.encode())!;
       expect(back.taskId, 't1');
       expect(back.dateKey, '2026-12-14');
@@ -154,16 +193,45 @@ void main() {
     test('occurrence date for repeating reminders accounts for the offset', () {
       const p = ReminderPayload(taskId: 't', offsetMinutes: 30);
       // Fired at 23:40 for a 00:10 task: the occurrence is the next day.
-      expect(p.occurrenceDate(DateTime(2026, 12, 15, 23, 40)), DateTime(2026, 12, 16));
+      expect(
+        p.occurrenceDate(DateTime(2026, 12, 15, 23, 40)),
+        DateTime(2026, 12, 16),
+      );
       const fixed = ReminderPayload(taskId: 't', dateKey: '2026-12-20');
-      expect(fixed.occurrenceDate(DateTime(2026, 12, 15)), DateTime(2026, 12, 20));
+      expect(
+        fixed.occurrenceDate(DateTime(2026, 12, 15)),
+        DateTime(2026, 12, 20),
+      );
     });
   });
 
   test('notification body', () {
-    final t = makeTask(start: 9 * 60 + 30, duration: 45, reminder: true, offset: 10);
+    final t = makeTask(
+      start: 9 * 60 + 30,
+      duration: 45,
+      reminder: true,
+      offset: 10,
+    );
     expect(ReminderPlanner.bodyFor(t), 'Starts at 9:30 AM · 45m');
     final now0 = makeTask(start: 9 * 60, reminder: true);
     expect(ReminderPlanner.bodyFor(now0, use24h: true), 'Starts now (09:00)');
+  });
+
+  test('every other day uses individual notifications', () {
+    final task = makeTask(
+      date: DateTime(2026, 12, 14),
+      start: 9 * 60,
+      reminder: true,
+      recurrence: const Recurrence(type: RepeatType.daily, interval: 2),
+    );
+    final plan = ReminderPlanner.plan(
+      task,
+      now: DateTime(2026, 12, 14, 8),
+      isHandled: (_) => false,
+    );
+    expect(plan, hasLength(ReminderPlanner.maxConcrete));
+    expect(plan.every((p) => p.repeat == ReminderRepeat.none), isTrue);
+    expect(plan[0].fireAt, DateTime(2026, 12, 14, 9));
+    expect(plan[1].fireAt, DateTime(2026, 12, 16, 9));
   });
 }

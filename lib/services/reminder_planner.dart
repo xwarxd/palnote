@@ -82,7 +82,8 @@ class ReminderPayload {
 /// Repeating tasks without an end date use the platform's repeating
 /// notifications (so they keep ringing even if the app is not opened). The
 /// first delivery is moved past occurrences that are already done or
-/// skipped. Cases a simple repeat cannot express (an end date, the 29th to
+/// skipped. Cases a simple repeat cannot express (an end date, an interval
+/// such as every other day, the 29th to
 /// 31st of a month, a reminder that crosses midnight) get up to
 /// [maxConcrete] individual notifications instead; these are topped up each
 /// time the app syncs.
@@ -195,6 +196,8 @@ abstract final class ReminderPlanner {
   static bool _canUseRepeating(TaskItem task) {
     final rec = task.recurrence;
     if (rec.endDate != null) return false;
+    // "Every 2 days" and the like have no platform repeat.
+    if (rec.step > 1) return false;
     final start = task.startMinutes!;
     final fireMinutes = start - task.reminderOffsetMinutes;
     final crossesMidnight = fireMinutes < 0;

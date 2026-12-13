@@ -194,6 +194,7 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
             ? (_recurrence.weekdays.isEmpty ? {_date.weekday} : _recurrence.weekdays)
             : const {},
         clearEndDate: type == RepeatType.none,
+        interval: 1,
       );
     });
   }
@@ -384,6 +385,17 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
                         ),
                     ],
                   ),
+                  if (_recurrence.type == RepeatType.daily ||
+                      _recurrence.type == RepeatType.weekly) ...[
+                    const SizedBox(height: 10),
+                    _IntervalStepper(
+                      value: _recurrence.step,
+                      unit: _recurrence.type == RepeatType.daily ? 'day' : 'week',
+                      onChanged: (v) => setState(
+                        () => _recurrence = _recurrence.copyWith(interval: v),
+                      ),
+                    ),
+                  ],
                   if (_recurrence.type == RepeatType.weekly) ...[
                     const SizedBox(height: 14),
                     WeekdayPicker(
@@ -656,5 +668,54 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
       _subtasks.add(Subtask(title: text));
       _subtaskInput.clear();
     });
+  }
+}
+
+/// "Every [-] 2 [+] days" control for daily and weekly repeats.
+class _IntervalStepper extends StatelessWidget {
+  const _IntervalStepper({
+    required this.value,
+    required this.unit,
+    required this.onChanged,
+  });
+
+  final int value;
+  final String unit;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Text('Every', style: theme.textTheme.bodyLarge),
+        const SizedBox(width: 4),
+        IconButton(
+          tooltip: 'Fewer ${unit}s',
+          icon: const Icon(Icons.remove_circle_outline_rounded),
+          onPressed: value > 1 ? () => onChanged(value - 1) : null,
+        ),
+        SizedBox(
+          width: 28,
+          child: Text(
+            '$value',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ),
+        IconButton(
+          tooltip: 'More ${unit}s',
+          icon: const Icon(Icons.add_circle_outline_rounded),
+          onPressed: value < 30 ? () => onChanged(value + 1) : null,
+        ),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            value == 1 ? unit : '${unit}s',
+            style: theme.textTheme.bodyLarge,
+          ),
+        ),
+      ],
+    );
   }
 }

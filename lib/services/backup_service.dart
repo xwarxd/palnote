@@ -25,6 +25,7 @@ class BackupData {
     required this.notes,
     required this.journal,
     required this.routines,
+    this.subtaskChecks = const [],
     this.settings,
     this.exportedAt,
   });
@@ -35,6 +36,7 @@ class BackupData {
   final List<Note> notes;
   final List<JournalEntry> journal;
   final List<Routine> routines;
+  final List<SubtaskChecks> subtaskChecks;
   final AppSettings? settings;
   final DateTime? exportedAt;
 
@@ -57,6 +59,7 @@ class BackupService {
     notes: await _repos.notes.all(),
     journal: await _repos.journal.all(),
     routines: await _repos.routines.all(),
+    subtaskChecks: await _repos.tasks.subtaskChecks(),
     settings: settings,
     exportedAt: DateTime.now(),
   );
@@ -72,6 +75,7 @@ class BackupService {
       'notes': data.notes.map((n) => n.toJson()).toList(),
       'journal': data.journal.map((j) => j.toJson()).toList(),
       'routines': data.routines.map((r) => r.toJson()).toList(),
+      'subtaskChecks': data.subtaskChecks.map((c) => c.toRow()).toList(),
       if (data.settings != null) 'settings': data.settings!.toJson(),
     };
     return const JsonEncoder.withIndent('  ').convert(map);
@@ -106,6 +110,7 @@ class BackupService {
         notes: list('notes').map(Note.fromJson).toList(),
         journal: list('journal').map(JournalEntry.fromJson).toList(),
         routines: list('routines').map(Routine.fromJson).toList(),
+        subtaskChecks: list('subtaskChecks').map(SubtaskChecks.fromRow).toList(),
         settings: root['settings'] is Map
             ? AppSettings.fromJson(
                 Map<String, Object?>.from(root['settings'] as Map),
@@ -130,6 +135,9 @@ class BackupService {
         : {for (final t in await _repos.tasks.all()) t.id};
     await _repos.tasks.setOccurrences(
       data.occurrences.where((o) => existingIds.contains(o.taskId)),
+    );
+    await _repos.tasks.setAllSubtaskChecks(
+      data.subtaskChecks.where((c) => existingIds.contains(c.taskId)),
     );
     await _repos.notes.upsertAll(data.notes);
     await _repos.journal.upsertAll(data.journal);

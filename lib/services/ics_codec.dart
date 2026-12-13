@@ -75,8 +75,9 @@ abstract final class IcsCodec {
       case RepeatType.yearly:
         base = 'FREQ=YEARLY';
     }
-    if (r.endDate == null) return base;
-    return '$base;UNTIL=${_dateOnly.format(r.endDate!)}T235959';
+    final withInterval = r.step > 1 ? '$base;INTERVAL=${r.step}' : base;
+    if (r.endDate == null) return withInterval;
+    return '$withInterval;UNTIL=${_dateOnly.format(r.endDate!)}T235959';
   }
 
   static const List<String> _byDay = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
@@ -323,8 +324,11 @@ abstract final class IcsCodec {
       if (i > 0) parts[p.substring(0, i).toUpperCase()] = p.substring(i + 1);
     }
     final interval = int.tryParse(parts['INTERVAL'] ?? '1') ?? 1;
-    if (interval != 1) return null;
     final freq = parts['FREQ']?.toUpperCase();
+    // Intervals are supported for daily and weekly repeats only.
+    if (interval < 1 || (interval != 1 && freq != 'DAILY' && freq != 'WEEKLY')) {
+      return null;
+    }
     final type = switch (freq) {
       'DAILY' => RepeatType.daily,
       'WEEKLY' => RepeatType.weekly,
@@ -345,6 +349,7 @@ abstract final class IcsCodec {
       }
       if (type == RepeatType.daily) {
         // FREQ=DAILY;BYDAY=MO,TU is effectively weekly.
+        if (interval != 1) return null;
         return _withEnd(
           Recurrence(type: RepeatType.weekly, weekdays: weekdays),
           parts,
@@ -358,7 +363,7 @@ abstract final class IcsCodec {
       weekdays = {start.weekday};
     }
     return _withEnd(
-      Recurrence(type: type, weekdays: weekdays),
+      Recurrence(type: type, weekdays: weekdays, interval: interval),
       parts,
       start,
       weekdays.isEmpty ? 1 : weekdays.length,

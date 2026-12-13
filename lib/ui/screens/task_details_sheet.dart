@@ -121,18 +121,21 @@ class TaskDetailsSheet extends StatelessWidget {
           if (task.subtasks.isNotEmpty) ...[
             const SectionHeader('Checklist', padding: EdgeInsets.fromLTRB(0, 18, 0, 6)),
             for (var i = 0; i < task.subtasks.length; i++)
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                value: task.subtasks[i].done,
-                title: Text(
-                  task.subtasks[i].title,
-                  style: TextStyle(
-                    decoration: task.subtasks[i].done ? TextDecoration.lineThrough : null,
+              Builder(builder: (context) {
+                final ticked = planner.subtaskDone(task, i, date);
+                return CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: ticked,
+                  title: Text(
+                    task.subtasks[i].title,
+                    style: TextStyle(
+                      decoration: ticked ? TextDecoration.lineThrough : null,
+                    ),
                   ),
-                ),
-                onChanged: (_) => planner.toggleSubtask(task, i),
-              ),
+                  onChanged: (_) => planner.toggleSubtask(task, i, day: date),
+                );
+              }),
           ],
           const SizedBox(height: 18),
           FilledButton.icon(

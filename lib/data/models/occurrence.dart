@@ -42,6 +42,40 @@ class TaskOccurrence {
   );
 }
 
+/// Which subtasks of a repeating task are ticked on one day. One-off tasks
+/// keep their ticks on the task itself.
+class SubtaskChecks {
+  const SubtaskChecks({
+    required this.taskId,
+    required this.dateKey,
+    required this.checked,
+  });
+
+  final String taskId;
+  final String dateKey;
+
+  /// Indexes into the task's subtasks.
+  final Set<int> checked;
+
+  String get mapKey => TaskOccurrence.keyFor(taskId, dateKey);
+
+  Map<String, Object?> toRow() => {
+    'task_id': taskId,
+    'date': dateKey,
+    'checked': (checked.toList()..sort()).join(','),
+  };
+
+  factory SubtaskChecks.fromRow(Map<String, Object?> row) => SubtaskChecks(
+    taskId: row['task_id'] as String,
+    dateKey: row['date'] as String,
+    checked: ((row['checked'] as String?) ?? '')
+        .split(',')
+        .map((e) => int.tryParse(e.trim()))
+        .whereType<int>()
+        .toSet(),
+  );
+}
+
 /// A task as it appears on a particular day.
 class TaskInstance {
   const TaskInstance({

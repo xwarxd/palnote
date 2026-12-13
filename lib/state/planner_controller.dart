@@ -12,9 +12,10 @@ import '../services/notification_service.dart';
 
 /// Everything removed by a delete, so it can be undone.
 class DeletedTask {
-  const DeletedTask(this.task, this.occurrences);
+  const DeletedTask(this.task, this.occurrences, [this.checks = const []]);
   final TaskItem task;
   final List<TaskOccurrence> occurrences;
+  final List<SubtaskChecks> checks;
 }
 
 /// Day completion figures used by the header, calendar and insights.
@@ -43,6 +44,7 @@ class PlannerController extends ChangeNotifier {
   List<TaskItem> _tasks = [];
   List<TaskCategory> _categories = [];
   final Map<String, TaskOccurrence> _occurrences = {};
+  final Map<String, SubtaskChecks> _checks = {};
   DateTime _selectedDate = DateUtil.today();
   bool _loaded = false;
 
@@ -58,6 +60,11 @@ class PlannerController extends ChangeNotifier {
       ..clear()
       ..addEntries(
         (await _tasksRepo.occurrences()).map((o) => MapEntry(o.mapKey, o)),
+      );
+    _checks
+      ..clear()
+      ..addEntries(
+        (await _tasksRepo.subtaskChecks()).map((c) => MapEntry(c.mapKey, c)),
       );
     _loaded = true;
     notifyListeners();
@@ -105,6 +112,23 @@ class PlannerController extends ChangeNotifier {
 
   bool isHandled(String taskId, String dateKey) =>
       statusOf(taskId, dateKey) != null;
+
+  /// Whether subtask [index] of [task] is ticked on [day]. Repeating tasks
+  /// keep separate ticks for each day; one-off tasks keep them on the task.
+  bool subtaskDone(TaskItem task, int index, DateTime day) {
+    if (index < 0 || index >= task.subtasks.length) return false;
+    if (!task.repeats) return task.subtasks[index].done;
+    final c = _checks[TaskOccurrence.keyFor(task.id, DateUtil.key(day))];
+    return c?.checked.contains(index) ?? false;
+  }
+
+  int subtasksDoneOn(TaskItem task, DateTime day) {
+    var n = 0;
+    for (var i = 0; i < task.subtasks.length; i++) {
+      if (subtaskDone(task, i, day)) n++;
+    }
+    return n;
+  }
 
   /// Tasks on [day], in display order. Skipped occurrences are left out.
   List<TaskInstance> instancesFor(DateTime day, {String? categoryId}) {
@@ -214,20 +238,26 @@ class PlannerController extends ChangeNotifier {
     final task = taskById(id);
     if (task == null) return null;
     final occ = _occurrences.values.where((o) => o.taskId == id).toList();
+    final checks = _checks.values.where((c) => c.taskId == id).toList();
     await _tasksRepo.delete(id);
     _tasks.removeWhere((t) => t.id == id);
     _occurrences.removeWhere((_, o) => o.taskId == id);
+    _checks.removeWhere((_, c) => c.taskId == id);
     notifyListeners();
     await _reminders.cancelTask(id);
-    return DeletedTask(task, occ);
+    return DeletedTask(task, occ, checks);
   }
 
   Future<void> restoreTask(DeletedTask deleted) async {
     await _tasksRepo.upsert(deleted.task);
     await _tasksRepo.setOccurrences(deleted.occurrences);
+    await _tasksRepo.setAllSubtaskChecks(deleted.checks);
     _tasks.add(deleted.task);
     for (final o in deleted.occurrences) {
       _occurrences[o.mapKey] = o;
+    }
+    for (final c in deleted.checks) {
+      _checks[c.mapKey] = c;
     }
     notifyListeners();
     await _sync(deleted.task);
@@ -305,8 +335,25 @@ class PlannerController extends ChangeNotifier {
     return copy;
   }
 
-  Future<void> toggleSubtask(TaskItem task, int index) async {
+  /// Ticks or unticks a subtask. For a repeating task pass the [day] of the
+  /// occurrence; the tick then applies to that day only.
+  Future<void> toggleSubtask(TaskItem task, int index, {DateTime? day}) async {
     if (index < 0 || index >= task.subtasks.length) return;
+    if (task.repeats && day != null) {
+      final key = DateUtil.key(day);
+      final mapKey = TaskOccurrence.keyFor(task.id, key);
+      final checked = {...?_checks[mapKey]?.checked};
+      if (!checked.remove(index)) checked.add(index);
+      final record = SubtaskChecks(taskId: task.id, dateKey: key, checked: checked);
+      await _tasksRepo.setSubtaskChecks(record);
+      if (checked.isEmpty) {
+        _checks.remove(mapKey);
+      } else {
+        _checks[mapKey] = record;
+      }
+      notifyListeners();
+      return;
+    }
     final subs = [...task.subtasks];
     subs[index] = subs[index].copyWith(done: !subs[index].done);
     await saveTask(task.copyWith(subtasks: subs));

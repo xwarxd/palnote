@@ -9,7 +9,12 @@ void main() {
   group('encode', () {
     test('timed, all-day, repeating and reminders', () {
       final tasks = [
-        makeTask(id: 'a', title: 'Gym, legs; heavy', start: 18 * 60, duration: 60),
+        makeTask(
+          id: 'a',
+          title: 'Gym, legs; heavy',
+          start: 18 * 60,
+          duration: 60,
+        ),
         makeTask(id: 'b', title: 'Birthday', start: null),
         makeTask(
           id: 'c',
@@ -33,7 +38,12 @@ void main() {
       expect(ics, contains('DTEND:20261214T190000'));
       expect(ics, contains('DTSTART;VALUE=DATE:20261214'));
       expect(ics, contains('DTEND;VALUE=DATE:20261215'));
-      expect(ics, contains('RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;UNTIL=20270301T235959'));
+      expect(
+        ics,
+        contains(
+          'RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;UNTIL=20270301T235959',
+        ),
+      );
       expect(ics, contains('TRIGGER:-PT5M'));
       expect('BEGIN:VEVENT'.allMatches(ics), hasLength(3));
     });
@@ -70,7 +80,8 @@ void main() {
   });
 
   group('decode Google Calendar style files', () {
-    const sample = 'BEGIN:VCALENDAR\r\n'
+    const sample =
+        'BEGIN:VCALENDAR\r\n'
         'PRODID:-//Google Inc//Google Calendar 70.9054//EN\r\n'
         'VERSION:2.0\r\n'
         'BEGIN:VEVENT\r\n'
@@ -110,7 +121,12 @@ void main() {
     test('parses events, rules, alarms and folding', () {
       final result = IcsCodec.decode(sample);
       final titles = result.tasks.map((t) => t.title).toList();
-      expect(titles, ['Team sync', 'Christmas', 'Old event', 'Every other week']);
+      expect(titles, [
+        'Team sync',
+        'Christmas',
+        'Old event',
+        'Every other week',
+      ]);
       expect(result.skipped, 1); // cancelled
 
       final sync = result.tasks[0];
@@ -132,8 +148,11 @@ void main() {
       expect(xmas.date, DateTime(2026, 12, 25));
 
       final biweekly = result.tasks[3];
-      expect(biweekly.recurrence.type, RepeatType.none);
-      expect(biweekly.notes, contains('cannot repeat exactly'));
+      expect(biweekly.recurrence.type, RepeatType.weekly);
+      expect(biweekly.recurrence.step, 2);
+      expect(biweekly.recurrence.weekdays, {DateTime.sunday});
+      expect(biweekly.occursOn(DateTime(2027, 1, 3)), isTrue);
+      expect(biweekly.occursOn(DateTime(2026, 12, 27)), isFalse);
     });
 
     test('fromDate skips past one-off events', () {

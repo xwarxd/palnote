@@ -50,7 +50,9 @@ Future<Repositories> _pumpApp(
 /// Lets database futures complete, then settles animations.
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 5; i++) {
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
     await tester.pump(const Duration(milliseconds: 50));
   }
   await tester.pumpAndSettle();
@@ -70,7 +72,9 @@ Future<void> _tapAndSettle(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
-  testWidgets('onboarding leads to the planner with the user name', (tester) async {
+  testWidgets('onboarding leads to the planner with the user name', (
+    tester,
+  ) async {
     await _pumpApp(tester, onboarded: false);
     expect(find.text('Plan every day your way'), findsOneWidget);
     for (var i = 0; i < 3; i++) {
@@ -91,13 +95,18 @@ void main() {
 
     await _tapAndSettle(tester, find.text('Add task').last);
     // The FAB opens quick add.
-    await tester.enterText(find.byType(TextField).last, 'Stretch at 11:59pm for 15m !high');
+    await tester.enterText(
+      find.byType(TextField).last,
+      'Stretch at 11:59pm for 15m !high',
+    );
     await tester.pump();
     expect(find.text('11:59 PM'), findsOneWidget);
     await _tapAndSettle(tester, find.widgetWithText(FilledButton, 'Add'));
 
     expect(find.text('Stretch'), findsOneWidget);
-    final planner = tester.element(find.byType(TodayScreen)).read<PlannerController>();
+    final planner = tester
+        .element(find.byType(TodayScreen))
+        .read<PlannerController>();
     final task = planner.tasks.single;
     expect(task.startMinutes, 23 * 60 + 59);
     expect(task.durationMinutes, 15);
@@ -113,19 +122,30 @@ void main() {
 
   testWidgets('full task editor creates a repeating task', (tester) async {
     await _pumpApp(tester);
-    await _tapAndSettle(tester, find.descendant(of: find.byType(EmptyState), matching: find.text('Add task')));
+    await _tapAndSettle(
+      tester,
+      find.descendant(
+        of: find.byType(EmptyState),
+        matching: find.text('Add task'),
+      ),
+    );
     expect(find.text('New task'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField), 'Water plants');
     await _tapAndSettle(tester, find.widgetWithText(ChoiceChip, 'Weekly'));
     await _tapAndSettle(tester, find.widgetWithText(ActionChip, 'Weekdays'));
     expect(find.text('Every weekday'), findsOneWidget);
     await _tapAndSettle(tester, find.widgetWithText(ChoiceChip, 'Health'));
-    await tester.enterText(find.widgetWithText(TextField, 'Add a step'), 'Fill can');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Add a step'),
+      'Fill can',
+    );
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await _settle(tester);
     await _tapAndSettle(tester, find.widgetWithText(FilledButton, 'Save'));
 
-    final planner = tester.element(find.byType(TodayScreen)).read<PlannerController>();
+    final planner = tester
+        .element(find.byType(TodayScreen))
+        .read<PlannerController>();
     final t = planner.tasks.single;
     expect(t.title, 'Water plants');
     expect(t.recurrence.weekdays, {1, 2, 3, 4, 5});
@@ -135,7 +155,13 @@ void main() {
 
   testWidgets('empty title is rejected by the editor', (tester) async {
     await _pumpApp(tester);
-    await _tapAndSettle(tester, find.descendant(of: find.byType(EmptyState), matching: find.text('Add task')));
+    await _tapAndSettle(
+      tester,
+      find.descendant(
+        of: find.byType(EmptyState),
+        matching: find.text('Add task'),
+      ),
+    );
     await _tapAndSettle(tester, find.widgetWithText(FilledButton, 'Save'));
     expect(find.text('Give the task a title'), findsOneWidget);
   });
@@ -146,7 +172,10 @@ void main() {
     expect(find.text('No notes yet'), findsOneWidget);
     await _tapAndSettle(tester, find.text('New note'));
     await tester.enterText(find.widgetWithText(TextField, 'Title'), 'Ideas');
-    await tester.enterText(find.widgetWithText(TextField, 'Start writing...'), 'Build a treehouse');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Start writing...'),
+      'Build a treehouse',
+    );
     await _systemBack(tester);
     await _settle(tester);
     expect(find.text('Ideas'), findsOneWidget);
@@ -160,12 +189,17 @@ void main() {
     await _tapAndSettle(tester, find.text('How was your day?'));
     await _tapAndSettle(tester, find.text('Great'));
     await tester.enterText(
-      find.widgetWithText(TextField, 'What happened today? What did you learn?'),
+      find.widgetWithText(
+        TextField,
+        'What happened today? What did you learn?',
+      ),
       'Shipped PalNote',
     );
     await _systemBack(tester);
     await _settle(tester);
-    final journal = tester.element(find.text('Journal').first).read<JournalController>();
+    final journal = tester
+        .element(find.text('Journal').first)
+        .read<JournalController>();
     expect(journal.entries.single.mood, 5);
     expect(journal.entries.single.content, 'Shipped PalNote');
   });
@@ -178,7 +212,9 @@ void main() {
     expect(find.text('Get started'), findsOneWidget);
   });
 
-  testWidgets('editors, sheets and the alarm screen on a small phone', (tester) async {
+  testWidgets('editors, sheets and the alarm screen on a small phone', (
+    tester,
+  ) async {
     await _pumpApp(tester, theme: 'dark', size: const Size(320, 640));
     final ctx = tester.element(find.byType(TodayScreen));
     final planner = ctx.read<PlannerController>();
@@ -198,7 +234,10 @@ void main() {
           recurrence: const Recurrence(type: RepeatType.daily),
         ).copyWith(
           notes: 'With water',
-          subtasks: const [Subtask(title: 'Blue pill'), Subtask(title: 'Red pill', done: true)],
+          subtasks: const [
+            Subtask(title: 'Blue pill'),
+            Subtask(title: 'Red pill', done: true),
+          ],
         ),
       );
     });
@@ -218,7 +257,17 @@ void main() {
       scrollable: find.byType(Scrollable).last,
     );
     await _tapAndSettle(tester, find.text('Blue pill'));
-    expect(planner.taskById('alarmy')!.subtasks.first.done, isTrue);
+    // A repeating task keeps its ticks per day.
+    final alarmy = planner.taskById('alarmy')!;
+    expect(planner.subtaskDone(alarmy, 0, DateTime.now()), isTrue);
+    expect(
+      planner.subtaskDone(
+        alarmy,
+        0,
+        DateTime.now().add(const Duration(days: 1)),
+      ),
+      isFalse,
+    );
     // Close the sheet, reopen it and go to the editor.
     await tester.tapAt(const Offset(10, 10));
     await _settle(tester);
@@ -231,7 +280,11 @@ void main() {
 
     // Alarm screen.
     final nav = Navigator.of(tester.element(find.byType(TodayScreen)));
-    nav.push(MaterialPageRoute(builder: (_) => AlarmScreen(taskId: 'alarmy', date: DateTime.now())));
+    nav.push(
+      MaterialPageRoute(
+        builder: (_) => AlarmScreen(taskId: 'alarmy', date: DateTime.now()),
+      ),
+    );
     await _settle(tester);
     expect(find.text('Take medicine'), findsWidgets);
     await _tapAndSettle(tester, find.text('Mark as done'));
@@ -245,10 +298,18 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('Add'),
       200,
-      scrollable: find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).last,
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     await _tapAndSettle(tester, find.text('Add').last);
-    await tester.enterText(find.widgetWithText(TextField, 'Task'), 'Revise maths');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Task'),
+      'Revise maths',
+    );
     await _tapAndSettle(tester, find.text('Done'));
     await _tapAndSettle(tester, find.text('Save'));
     expect(find.text('Exam week'), findsOneWidget);
@@ -293,14 +354,31 @@ void main() {
 
   for (final theme in ['light', 'dark']) {
     for (final size in const [Size(392, 850), Size(320, 640)]) {
-      testWidgets('every screen renders ($theme, ${size.width.toInt()}w)', (tester) async {
+      testWidgets('every screen renders ($theme, ${size.width.toInt()}w)', (
+        tester,
+      ) async {
         await _pumpApp(tester, theme: theme, size: size);
         // Seed some content so lists and charts have something to draw.
         final ctx = tester.element(find.byType(TodayScreen));
         await tester.runAsync(() async {
           final planner = ctx.read<PlannerController>();
-          await planner.saveTask(makeTask(title: 'Morning run', date: DateTime.now(), start: 7 * 60, duration: 30, categoryId: 'cat-health', reminder: true));
-          await planner.saveTask(makeTask(title: 'Very long task title that should wrap nicely on small phones', date: DateTime.now(), priority: 2));
+          await planner.saveTask(
+            makeTask(
+              title: 'Morning run',
+              date: DateTime.now(),
+              start: 7 * 60,
+              duration: 30,
+              categoryId: 'cat-health',
+              reminder: true,
+            ),
+          );
+          await planner.saveTask(
+            makeTask(
+              title: 'Very long task title that should wrap nicely on small phones',
+              date: DateTime.now(),
+              priority: 2,
+            ),
+          );
           await ctx.read<RoutinesController>().addSamples();
         });
         await _settle(tester);
@@ -309,7 +387,14 @@ void main() {
           await _tapAndSettle(tester, find.text(tab).last);
         }
         await _tapAndSettle(tester, find.text('More').last);
-        for (final page in ['Routines', 'Focus timer', 'Insights', 'Categories', 'Backup & sync', 'Settings']) {
+        for (final page in [
+          'Routines',
+          'Focus timer',
+          'Insights',
+          'Categories',
+          'Backup & sync',
+          'Settings',
+        ]) {
           await _tapAndSettle(tester, find.text(page).first);
           await _systemBack(tester);
           await _settle(tester);

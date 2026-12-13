@@ -75,7 +75,7 @@ class TaskTile extends StatelessWidget {
       addMeta(Icons.wb_twilight_rounded, 'Anytime');
     }
     if (task.subtasks.isNotEmpty) {
-      final d = task.subtasks.where((s) => s.done).length;
+      final d = planner.subtasksDoneOn(task, instance.date);
       addMeta(Icons.checklist_rounded, '$d/${task.subtasks.length}');
     }
     if (category != null) {
