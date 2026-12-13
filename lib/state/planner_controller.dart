@@ -385,10 +385,12 @@ class PlannerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Moves a category; [newIndex] is its index after removal from
+  /// [oldIndex] (as ReorderableListView.onReorderItem reports it).
   Future<void> reorderCategories(int oldIndex, int newIndex) async {
     final list = [..._categories];
     final item = list.removeAt(oldIndex);
-    list.insert(newIndex > oldIndex ? newIndex - 1 : newIndex, item);
+    list.insert(newIndex.clamp(0, list.length), item);
     _categories = [
       for (var i = 0; i < list.length; i++) list[i].copyWith(sortOrder: i),
     ];

@@ -320,6 +320,13 @@ class LocalReminderService implements ReminderService {
   ) async {
     if (!_ready) return;
     await _cancelSlots(task.id, includeSnooze: false);
+    await _schedule(task, isHandled);
+  }
+
+  Future<void> _schedule(
+    TaskItem task,
+    bool Function(String dateKey) isHandled,
+  ) async {
     final planned = ReminderPlanner.plan(
       task,
       now: DateTime.now(),
@@ -370,22 +377,30 @@ class LocalReminderService implements ReminderService {
     bool Function(String taskId, String dateKey) isHandled,
   ) async {
     if (!_ready) return;
-    // Drop task reminders that no longer belong to a task (deleted while a
-    // repeat was pending, or restored from another backup).
+    // Clear every pending task reminder (except snoozes of existing tasks)
+    // in one pass, then schedule afresh. Cheaper than cancelling each task's
+    // slots one by one, and also drops reminders of deleted tasks.
     final known = {for (final t in tasks) t.id};
+    var cleared = false;
     try {
       final pending = await _plugin.pendingNotificationRequests();
       for (final req in pending) {
         final payload = ReminderPayload.decode(req.payload);
-        if (payload != null && !known.contains(payload.taskId)) {
-          await _plugin.cancel(id: req.id);
-        }
+        if (payload == null) continue;
+        final isSnooze = req.id == ReminderPlanner.snoozeId(payload.taskId);
+        if (isSnooze && known.contains(payload.taskId)) continue;
+        await _plugin.cancel(id: req.id);
       }
+      cleared = true;
     } catch (e) {
       debugPrint('PalNote: could not read pending notifications: $e');
     }
     for (final task in tasks) {
-      await syncTask(task, (key) => isHandled(task.id, key));
+      if (cleared) {
+        await _schedule(task, (key) => isHandled(task.id, key));
+      } else {
+        await syncTask(task, (key) => isHandled(task.id, key));
+      }
     }
   }
 
