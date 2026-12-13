@@ -18,6 +18,14 @@ class DeletedTask {
   final List<SubtaskChecks> checks;
 }
 
+/// What [PlannerController.shiftLater] changed.
+class ShiftUndo {
+  final List<TaskItem> retimed = [];
+  final List<TaskInstance> skipped = [];
+  final List<String> created = [];
+  bool get isEmpty => retimed.isEmpty && created.isEmpty;
+}
+
 /// Day completion figures used by the header, calendar and insights.
 class DayProgress {
   const DayProgress(this.done, this.total);
@@ -357,6 +365,48 @@ class PlannerController extends ChangeNotifier {
     final subs = [...task.subtasks];
     subs[index] = subs[index].copyWith(done: !subs[index].done);
     await saveTask(task.copyWith(subtasks: subs));
+  }
+
+  /// Moves [list] (occurrences on one day) [minutes] later. One-off tasks
+  /// are retimed; a repeating task gets a one-off copy for that day and the
+  /// usual occurrence is skipped. Returns what is needed to undo it.
+  Future<ShiftUndo> shiftLater(List<TaskInstance> list, int minutes) async {
+    final undo = ShiftUndo();
+    final now = DateTime.now();
+    for (final i in list) {
+      final start = i.task.startMinutes;
+      if (start == null || start + minutes >= 24 * 60) continue;
+      if (!i.task.repeats) {
+        undo.retimed.add(i.task);
+        await saveTask(i.task.copyWith(startMinutes: start + minutes));
+        continue;
+      }
+      await skipOccurrence(i.task, i.date);
+      undo.skipped.add(i);
+      final copy = i.task.copyWith(
+        id: newId(),
+        date: i.date,
+        startMinutes: start + minutes,
+        recurrence: const Recurrence(),
+        subtasks: i.task.subtasks.map((s) => s.copyWith(done: false)).toList(),
+        createdAt: now,
+      );
+      undo.created.add(copy.id);
+      await saveTask(copy);
+    }
+    return undo;
+  }
+
+  Future<void> undoShift(ShiftUndo undo) async {
+    for (final id in undo.created) {
+      await deleteTask(id);
+    }
+    for (final i in undo.skipped) {
+      await unskipOccurrence(i.task, i.date);
+    }
+    for (final t in undo.retimed) {
+      await saveTask(t);
+    }
   }
 
   /// Copies the one-off tasks of [from] onto [to]. Returns how many.

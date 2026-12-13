@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../data/models/activity.dart';
 import '../data/models/category.dart';
 import '../data/models/journal_entry.dart';
 import '../data/models/note.dart';
@@ -26,6 +27,7 @@ class BackupData {
     required this.journal,
     required this.routines,
     this.subtaskChecks = const [],
+    this.activities = const [],
     this.settings,
     this.exportedAt,
   });
@@ -37,6 +39,7 @@ class BackupData {
   final List<JournalEntry> journal;
   final List<Routine> routines;
   final List<SubtaskChecks> subtaskChecks;
+  final List<Activity> activities;
   final AppSettings? settings;
   final DateTime? exportedAt;
 
@@ -60,6 +63,7 @@ class BackupService {
     journal: await _repos.journal.all(),
     routines: await _repos.routines.all(),
     subtaskChecks: await _repos.tasks.subtaskChecks(),
+    activities: await _repos.activities.all(),
     settings: settings,
     exportedAt: DateTime.now(),
   );
@@ -76,6 +80,7 @@ class BackupService {
       'journal': data.journal.map((j) => j.toJson()).toList(),
       'routines': data.routines.map((r) => r.toJson()).toList(),
       'subtaskChecks': data.subtaskChecks.map((c) => c.toRow()).toList(),
+      'activities': data.activities.map((a) => a.toRow()).toList(),
       if (data.settings != null) 'settings': data.settings!.toJson(),
     };
     return const JsonEncoder.withIndent('  ').convert(map);
@@ -111,6 +116,7 @@ class BackupService {
         journal: list('journal').map(JournalEntry.fromJson).toList(),
         routines: list('routines').map(Routine.fromJson).toList(),
         subtaskChecks: list('subtaskChecks').map(SubtaskChecks.fromRow).toList(),
+        activities: list('activities').map(Activity.fromRow).toList(),
         settings: root['settings'] is Map
             ? AppSettings.fromJson(
                 Map<String, Object?>.from(root['settings'] as Map),
@@ -139,6 +145,7 @@ class BackupService {
     await _repos.tasks.setAllSubtaskChecks(
       data.subtaskChecks.where((c) => existingIds.contains(c.taskId)),
     );
+    await _repos.activities.upsertAll(data.activities);
     await _repos.notes.upsertAll(data.notes);
     await _repos.journal.upsertAll(data.journal);
     await _repos.routines.upsertAll(data.routines);

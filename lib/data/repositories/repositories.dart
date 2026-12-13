@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../db/app_database.dart';
+import '../models/activity.dart';
 import '../models/category.dart';
 import '../models/journal_entry.dart';
 import '../models/note.dart';
@@ -264,10 +265,58 @@ class RoutineRepository {
       _db.delete('routines', where: 'id = ?', whereArgs: [id]);
 }
 
+class ActivityRepository {
+  ActivityRepository(this._database);
+  final AppDatabase _database;
+  Database get _db => _database.db;
+
+  Future<List<Activity>> all() async {
+    final rows = await _db.query('activities', orderBy: 'start_ms');
+    return rows.map(Activity.fromRow).toList();
+  }
+
+  Future<void> upsert(Activity a) => _db.insert(
+    'activities',
+    a.toRow(),
+    conflictAlgorithm: ConflictAlgorithm.replace,
+  );
+
+  Future<void> upsertAll(Iterable<Activity> list) async {
+    final batch = _db.batch();
+    for (final a in list) {
+      batch.insert(
+        'activities',
+        a.toRow(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
+  /// Ends whatever is running at [at]. Used by notification actions.
+  Future<void> endRunning(DateTime at) => _db.update(
+    'activities',
+    {'end_ms': at.millisecondsSinceEpoch},
+    where: 'end_ms IS NULL',
+  );
+
+  /// Ends the running activity if it belongs to [taskId].
+  Future<void> endRunningFor(String taskId, DateTime at) => _db.update(
+    'activities',
+    {'end_ms': at.millisecondsSinceEpoch},
+    where: 'end_ms IS NULL AND task_id = ?',
+    whereArgs: [taskId],
+  );
+
+  Future<void> delete(String id) =>
+      _db.delete('activities', where: 'id = ?', whereArgs: [id]);
+}
+
 /// Bundles the repositories so they can be passed around together.
 class Repositories {
   Repositories(this.database)
     : tasks = TaskRepository(database),
+      activities = ActivityRepository(database),
       categories = CategoryRepository(database),
       notes = NoteRepository(database),
       journal = JournalRepository(database),
@@ -275,6 +324,7 @@ class Repositories {
 
   final AppDatabase database;
   final TaskRepository tasks;
+  final ActivityRepository activities;
   final CategoryRepository categories;
   final NoteRepository notes;
   final JournalRepository journal;

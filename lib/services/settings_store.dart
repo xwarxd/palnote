@@ -21,6 +21,10 @@ class AppSettings {
     this.userName = '',
     this.dailyReviewEnabled = false,
     this.dailyReviewMinutes = 21 * 60,
+    this.wakeMinutes = 9 * 60,
+    this.bedMinutes = 0,
+    this.checkInEnabled = true,
+    this.checkInEvery = 60,
   });
 
   final ThemeMode themeMode;
@@ -41,6 +45,22 @@ class AppSettings {
   final bool dailyReviewEnabled;
   final int dailyReviewMinutes;
 
+  /// When the user's day starts and ends (minutes past midnight). A bed
+  /// time at or before the wake time means after midnight.
+  final int wakeMinutes;
+  final int bedMinutes;
+
+  /// "What are you doing right now?" prompts, every [checkInEvery] minutes
+  /// between waking up and bed time.
+  final bool checkInEnabled;
+  final int checkInEvery;
+
+  /// Length of the waking day in minutes.
+  int get awakeMinutes {
+    final d = (bedMinutes - wakeMinutes) % 1440;
+    return d == 0 ? 1440 : d;
+  }
+
   AppSettings copyWith({
     ThemeMode? themeMode,
     int? accentIndex,
@@ -57,6 +77,10 @@ class AppSettings {
     String? userName,
     bool? dailyReviewEnabled,
     int? dailyReviewMinutes,
+    int? wakeMinutes,
+    int? bedMinutes,
+    bool? checkInEnabled,
+    int? checkInEvery,
   }) => AppSettings(
     themeMode: themeMode ?? this.themeMode,
     accentIndex: accentIndex ?? this.accentIndex,
@@ -73,6 +97,10 @@ class AppSettings {
     userName: userName ?? this.userName,
     dailyReviewEnabled: dailyReviewEnabled ?? this.dailyReviewEnabled,
     dailyReviewMinutes: dailyReviewMinutes ?? this.dailyReviewMinutes,
+    wakeMinutes: wakeMinutes ?? this.wakeMinutes,
+    bedMinutes: bedMinutes ?? this.bedMinutes,
+    checkInEnabled: checkInEnabled ?? this.checkInEnabled,
+    checkInEvery: checkInEvery ?? this.checkInEvery,
   );
 
   Map<String, Object?> toJson() => {
@@ -91,6 +119,10 @@ class AppSettings {
     'userName': userName,
     'dailyReviewEnabled': dailyReviewEnabled,
     'dailyReviewMinutes': dailyReviewMinutes,
+    'wakeMinutes': wakeMinutes,
+    'bedMinutes': bedMinutes,
+    'checkInEnabled': checkInEnabled,
+    'checkInEvery': checkInEvery,
   };
 
   factory AppSettings.fromJson(Map<String, Object?> j) {
@@ -119,6 +151,10 @@ class AppSettings {
       userName: j['userName'] as String? ?? d.userName,
       dailyReviewEnabled: b('dailyReviewEnabled', d.dailyReviewEnabled),
       dailyReviewMinutes: i('dailyReviewMinutes', d.dailyReviewMinutes),
+      wakeMinutes: i('wakeMinutes', d.wakeMinutes).clamp(0, 1439),
+      bedMinutes: i('bedMinutes', d.bedMinutes).clamp(0, 1439),
+      checkInEnabled: b('checkInEnabled', d.checkInEnabled),
+      checkInEvery: i('checkInEvery', d.checkInEvery).clamp(15, 240),
     );
   }
 }

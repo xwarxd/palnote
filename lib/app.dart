@@ -14,6 +14,7 @@ import 'services/settings_store.dart';
 import 'state/focus_controller.dart';
 import 'state/journal_controller.dart';
 import 'state/notes_controller.dart';
+import 'state/now_controller.dart';
 import 'state/planner_controller.dart';
 import 'state/routines_controller.dart';
 import 'state/settings_controller.dart';
@@ -47,6 +48,14 @@ class PalNoteRoot extends StatelessWidget {
             tasks: repos.tasks,
             categories: repos.categories,
             reminders: reminders,
+          )..load(),
+        ),
+        ChangeNotifierProvider(
+          create: (context) => NowController(
+            activities: repos.activities,
+            planner: context.read<PlannerController>(),
+            reminders: reminders,
+            settings: () => context.read<SettingsController>().value,
           )..load(),
         ),
         ChangeNotifierProvider(create: (_) => NotesController(repos.notes)..load()),
@@ -92,8 +101,11 @@ class _PalNoteAppState extends State<PalNoteApp> with WidgetsBindingObserver {
     final planner = context.read<PlannerController>();
     final reminders = context.read<ReminderService>();
     final settings = context.read<SettingsController>().value;
+    final now = context.read<NowController>();
     if (!planner.loaded) await planner.load();
+    if (!now.loaded) await now.load();
     await planner.syncAllReminders();
+    await now.syncCheckIns();
     _lastSync = DateTime.now();
     await reminders.setDailyReview(
       enabled: settings.dailyReviewEnabled,
@@ -107,9 +119,12 @@ class _PalNoteAppState extends State<PalNoteApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
     final planner = context.read<PlannerController>();
+    final now = context.read<NowController>();
     // Notification actions may have changed data in the background.
     final stale = DateTime.now().difference(_lastSync) > const Duration(hours: 1);
-    planner.reload(resync: stale).then((_) {
+    planner.reload(resync: stale).then((_) async {
+      await now.load();
+      await now.syncCheckIns();
       if (stale) _lastSync = DateTime.now();
     });
     final today = DateUtil.today();

@@ -39,14 +39,23 @@ class ReminderPayload {
     required this.taskId,
     this.dateKey,
     this.offsetMinutes = 0,
+    this.checkIn = false,
   });
+
+  /// A check-in prompt. [taskId] is then the planned task, or empty.
+  const ReminderPayload.checkIn({this.taskId = '', this.dateKey})
+    : offsetMinutes = 0,
+      checkIn = true;
 
   final String taskId;
   final String? dateKey;
   final int offsetMinutes;
+  final bool checkIn;
+
+  bool get hasTask => taskId.isNotEmpty;
 
   String encode() => jsonEncode({
-    't': 'task',
+    't': checkIn ? 'checkin' : 'task',
     'id': taskId,
     'd': dateKey,
     'o': offsetMinutes,
@@ -56,9 +65,14 @@ class ReminderPayload {
     if (raw == null || raw.isEmpty) return null;
     try {
       final map = jsonDecode(raw);
-      if (map is! Map || map['t'] != 'task' || map['id'] is! String) {
-        return null;
+      if (map is! Map) return null;
+      if (map['t'] == 'checkin') {
+        return ReminderPayload.checkIn(
+          taskId: map['id'] as String? ?? '',
+          dateKey: map['d'] as String?,
+        );
       }
+      if (map['t'] != 'task' || map['id'] is! String) return null;
       return ReminderPayload(
         taskId: map['id'] as String,
         dateKey: map['d'] as String?,
@@ -95,6 +109,9 @@ abstract final class ReminderPlanner {
   /// Fixed ids for app-level notifications.
   static const int focusId = 7;
   static const int dailyReviewId = 8;
+
+  /// "Planned time is up" for the activity in progress.
+  static const int timeUpId = 9;
 
   static int baseId(String taskId) =>
       (stableHash(taskId) & 0x3FFFFFF) * slotsPerTask;

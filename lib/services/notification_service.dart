@@ -10,9 +10,12 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../core/utils/date_utils.dart';
 import '../data/db/app_database.dart';
+import '../data/models/activity.dart';
 import '../data/models/occurrence.dart';
 import '../data/models/task_item.dart';
 import '../data/repositories/repositories.dart';
+import '../core/utils/ids.dart';
+import 'check_in_planner.dart';
 import 'reminder_planner.dart';
 import 'settings_store.dart';
 
@@ -51,6 +54,13 @@ abstract class ReminderService {
   Future<void> scheduleFocusEnd(DateTime at, String title, String body);
   Future<void> cancelFocusEnd();
   Future<void> setDailyReview({required bool enabled, required int minutes});
+
+  /// Replaces all pending check-in prompts with [slots].
+  Future<void> syncCheckIns(List<CheckInSlot> slots, {bool use24h = false});
+
+  /// Tells the user when the planned time for [task] has been used up.
+  Future<void> scheduleTimeUp(TaskItem task, DateTime day, DateTime at);
+  Future<void> cancelTimeUp();
   Future<void> showTest();
 
   Future<ReminderPermissions> permissions();
@@ -93,6 +103,18 @@ class NoopReminderService implements ReminderService {
     required int minutes,
   }) async => log.add('review:$enabled');
   @override
+  Future<void> syncCheckIns(List<CheckInSlot> slots, {bool use24h = false}) async {
+    lastCheckIns = slots;
+    log.add('checkIns:${slots.length}');
+  }
+
+  List<CheckInSlot> lastCheckIns = const [];
+  @override
+  Future<void> scheduleTimeUp(TaskItem task, DateTime day, DateTime at) async =>
+      log.add('timeUp:${task.id}');
+  @override
+  Future<void> cancelTimeUp() async => log.add('timeUpCancel');
+  @override
   Future<void> showTest() async {}
   @override
   Future<ReminderPermissions> permissions() async =>
@@ -105,11 +127,14 @@ class NoopReminderService implements ReminderService {
 
 const String _actionDone = 'done';
 const String _actionSnooze = 'snooze';
+const String _actionStart = 'start';
+const String _actionStill = 'still';
 
 const String _remindersChannel = 'palnote_reminders';
 const String _alarmsChannel = 'palnote_alarms';
 const String _focusChannel = 'palnote_focus';
 const String _reviewChannel = 'palnote_review';
+const String _checkInChannel = 'palnote_checkins';
 
 const String _smallIcon = 'ic_notification';
 
@@ -122,6 +147,8 @@ Future<void> onBackgroundNotificationResponse(
   DartPluginRegistrant.ensureInitialized();
   final payload = ReminderPayload.decode(response.payload);
   if (payload == null) return;
+  // "Still on it" needs nothing; the notification is simply dismissed.
+  if (response.actionId == _actionStill || !payload.hasTask) return;
   AppDatabase? database;
   try {
     database = await AppDatabase.open();
@@ -129,7 +156,21 @@ Future<void> onBackgroundNotificationResponse(
     final task = await repos.tasks.byId(payload.taskId);
     if (task == null) return;
     final date = payload.occurrenceDate(DateTime.now());
-    if (response.actionId == _actionDone) {
+    final now = DateTime.now();
+    if (payload.checkIn && response.actionId == _actionStart) {
+      await repos.activities.endRunning(now);
+      await repos.activities.upsert(
+        Activity(
+          id: newId(),
+          title: task.title,
+          start: now,
+          taskId: task.id,
+          dateKey: DateUtil.key(date),
+          categoryId: task.categoryId,
+        ),
+      );
+    } else if (response.actionId == _actionDone) {
+      await repos.activities.endRunningFor(task.id, now);
       await repos.tasks.setOccurrence(
         TaskOccurrence(
           taskId: task.id,
@@ -229,6 +270,13 @@ class LocalReminderService implements ReminderService {
           'Focus timer',
           description: 'Tells you when a focus session or break ends',
           importance: Importance.high,
+        ),
+      );
+      await android.createNotificationChannel(
+        const AndroidNotificationChannel(
+          _checkInChannel,
+          'Check-ins',
+          description: 'What are you doing right now?',
         ),
       );
       await android.createNotificationChannel(
@@ -387,6 +435,8 @@ class LocalReminderService implements ReminderService {
       for (final req in pending) {
         final payload = ReminderPayload.decode(req.payload);
         if (payload == null) continue;
+        // Check-ins and the time-up notice are managed separately.
+        if (payload.checkIn || req.id == ReminderPlanner.timeUpId) continue;
         final isSnooze = req.id == ReminderPlanner.snoozeId(payload.taskId);
         if (isSnooze && known.contains(payload.taskId)) continue;
         await _plugin.cancel(id: req.id);
@@ -476,6 +526,94 @@ class LocalReminderService implements ReminderService {
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       matchDateTimeComponents: DateTimeComponents.time,
     );
+  }
+
+  @override
+  Future<void> syncCheckIns(List<CheckInSlot> slots, {bool use24h = false}) async {
+    if (!_ready) return;
+    for (var i = 0; i < CheckInPlanner.maxSlots; i++) {
+      await _plugin.cancel(id: CheckInPlanner.baseId + i);
+    }
+    if (slots.isEmpty) return;
+    final mode = await _mode(AlarmStyle.notification);
+    for (final slot in slots) {
+      final planned = slot.planned;
+      final String? body;
+      final List<AndroidNotificationAction> actions;
+      if (planned != null) {
+        final t = planned.task;
+        final from = DateUtil.formatMinutes(t.startMinutes!, use24h: use24h);
+        body = t.durationMinutes != null && t.durationMinutes! > 0
+            ? 'Planned: ${t.title}, $from to ${DateUtil.formatMinutes(t.endMinutes!, use24h: use24h)}'
+            : 'Planned: ${t.title} at $from';
+        actions = [AndroidNotificationAction(_actionStart, 'Doing ${_short(t.title)}')];
+      } else if (slot.stillOn != null) {
+        body = 'Still on ${slot.stillOn}?';
+        actions = const [AndroidNotificationAction(_actionStill, 'Still on it')];
+      } else {
+        body = null;
+        actions = const [];
+      }
+      try {
+        await _plugin.zonedSchedule(
+          id: slot.id,
+          title: 'What are you doing right now?',
+          body: body,
+          scheduledDate: tz.TZDateTime.from(slot.at, tz.local),
+          notificationDetails: NotificationDetails(
+            android: AndroidNotificationDetails(
+              _checkInChannel,
+              'Check-ins',
+              icon: _smallIcon,
+              category: AndroidNotificationCategory.reminder,
+              timeoutAfter: const Duration(minutes: 45).inMilliseconds,
+              actions: actions,
+            ),
+          ),
+          androidScheduleMode: mode,
+          payload: ReminderPayload.checkIn(
+            taskId: planned?.task.id ?? '',
+            dateKey: planned?.dateKey,
+          ).encode(),
+        );
+      } catch (e) {
+        debugPrint('PalNote: failed to schedule check-in: $e');
+      }
+    }
+  }
+
+  static String _short(String title) =>
+      title.length <= 22 ? title : '${title.substring(0, 21)}…';
+
+  @override
+  Future<void> scheduleTimeUp(TaskItem task, DateTime day, DateTime at) async {
+    if (!_ready) return;
+    await _plugin.cancel(id: ReminderPlanner.timeUpId);
+    final planned = DateUtil.formatDuration(task.durationMinutes ?? 0);
+    await _plugin.zonedSchedule(
+      id: ReminderPlanner.timeUpId,
+      title: task.title,
+      body: '$planned done',
+      scheduledDate: tz.TZDateTime.from(at, tz.local),
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails(
+          _remindersChannel,
+          'Task reminders',
+          icon: _smallIcon,
+          importance: Importance.high,
+          priority: Priority.high,
+          actions: [AndroidNotificationAction(_actionDone, 'Mark done')],
+        ),
+      ),
+      androidScheduleMode: await _mode(AlarmStyle.notification),
+      payload: ReminderPayload(taskId: task.id, dateKey: DateUtil.key(day)).encode(),
+    );
+  }
+
+  @override
+  Future<void> cancelTimeUp() async {
+    if (!_ready) return;
+    await _plugin.cancel(id: ReminderPlanner.timeUpId);
   }
 
   @override
