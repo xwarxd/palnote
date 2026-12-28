@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/icon.png" alt="PalNote icon" width="110">
+</p>
+
 # PalNote
 
 An Android app for planning your day. It holds your tasks, reminders, notes and diary in one place, and it helps you see where your time goes.
