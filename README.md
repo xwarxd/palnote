@@ -5,10 +5,10 @@ An Android app for planning your day. It holds your tasks, reminders, notes and 
 It works without the internet and needs no account.
 
 <p align="center">
-  <img src="docs/images/today.png" alt="Today" width="210">
-  <img src="docs/images/plan.png" alt="Calendar and plan" width="210">
-  <img src="docs/images/notes.png" alt="Notes" width="210">
-  <img src="docs/images/you.png" alt="Your progress" width="210">
+  <img src="docs/images/today.png" alt="Today" width="200">
+  <img src="docs/images/plan.png" alt="Calendar and plan" width="200">
+  <img src="docs/images/notes.png" alt="Notes" width="200">
+  <img src="docs/images/you.png" alt="Your progress" width="200">
 </p>
 
 ## What it does
